@@ -1,6 +1,7 @@
 "use strict";
-const faker = require("faker");
+const { faker } = require("@faker-js/faker");
 const bcrypt = require("bcryptjs");
+const { PROFILE_PICTURE_COUNT } = require("./1-profilePictureSeeder");
 
 module.exports = {
   up: async (queryInterface, Sequelize) => {
@@ -12,14 +13,14 @@ module.exports = {
             email: "demo@demo.com",
             username: "demoUser",
             hashedPassword: bcrypt.hashSync("password"),
-            profilePictureId: Math.ceil(Math.random() * 19),
+            profilePictureId: Math.ceil(Math.random() * PROFILE_PICTURE_COUNT),
           });
         } else {
           users.push({
             email: faker.internet.email(),
-            username: faker.internet.userName(),
+            username: faker.internet.username(),
             hashedPassword: bcrypt.hashSync("password"),
-            profilePictureId: Math.ceil(Math.random() * 19),
+            profilePictureId: Math.ceil(Math.random() * PROFILE_PICTURE_COUNT),
           });
         }
       }

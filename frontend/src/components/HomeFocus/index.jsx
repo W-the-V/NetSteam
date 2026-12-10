@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Redirect } from "react-router-dom";
+import { Navigate } from "react-router";
 import Carousel from "../Carousel";
 import ReactPlayer from "react-player";
 import { setFocusModal } from "../../store/Modals";
@@ -52,7 +52,7 @@ function HomeFocus({ searchTerm, setSearchTerm, searchState, setSearchState }) {
     dispatch(setFocusModal(id));
   };
   if (!sessionUser) {
-    return <Redirect to="/" />;
+    return <Navigate to="/" replace />;
   }
   return (
     <>
@@ -69,7 +69,7 @@ function HomeFocus({ searchTerm, setSearchTerm, searchState, setSearchState }) {
               pip={false}
               width="94%"
               height="100%"
-              url={videoOne?.embedURL}
+              src={videoOne?.embedURL}
             />
           </div>
           <div className="focusAboutShell">

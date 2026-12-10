@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useDispatch } from "react-redux";
-import { Route, Switch } from "react-router-dom";
-import { Redirect } from "react-router";
+import { Route, Routes, Navigate } from "react-router";
 import * as sessionActions from "./store/session";
 import Navigation from "./components/Navigation";
 import LoginModal from "./components/LoginModal";
@@ -27,22 +26,21 @@ function App() {
       />
       <LoginModal />
       {isLoaded && (
-        <Switch>
-          <Route exact path="/">
-            <Splash />
-          </Route>
-          <Route exact path="/home">
-            <Home
-              searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              searchState={searchState}
-              setSearchState={setSearchState}
-            />
-          </Route>
-          <Route>
-            <Redirect to="/"></Redirect>
-          </Route>
-        </Switch>
+        <Routes>
+          <Route path="/" element={<Splash />} />
+          <Route
+            path="/home"
+            element={
+              <Home
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                searchState={searchState}
+                setSearchState={setSearchState}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       )}
     </>
   );

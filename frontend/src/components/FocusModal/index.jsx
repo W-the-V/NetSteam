@@ -140,7 +140,7 @@ const FocusModal = ({
                 pip={false}
                 width="94%"
                 height="100%"
-                url={videoOne?.embedURL}
+                src={videoOne?.embedURL}
               />
             </div>
             <div className="focusAboutShell" id="focusModalAboutShell">

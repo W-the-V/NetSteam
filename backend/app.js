@@ -1,14 +1,14 @@
+const path = require("path");
 const express = require("express");
 const morgan = require("morgan");
 const cors = require("cors");
-const csurf = require("csurf");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
-const bodyParser = require("body-parser");
 const { ValidationError } = require("sequelize");
 
 const routes = require("./routes");
 const { environment } = require("./config");
+const { csrfProtection } = require("./utils/csrf");
 const isProduction = environment === "production";
 
 const app = express();
@@ -16,8 +16,8 @@ const app = express();
 app.use(morgan("dev"));
 
 app.use(cookieParser());
-app.use(bodyParser.urlencoded({ extended: false }));
-app.use(bodyParser.json());
+app.use(express.urlencoded({ extended: false }));
+app.use(express.json());
 
 // Security Middleware
 if (!isProduction) {
@@ -28,19 +28,20 @@ if (!isProduction) {
 app.use(
   helmet({
     contentSecurityPolicy: false,
+    // YouTube embeds refuse to play when no Referer is sent (helmet's default
+    // is "no-referrer").
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
   })
 );
 
-// Set the _csrf token and create req.csrfToken method
+// Static images bundled with the backend (e.g. /images/profilePictures/1.jpg)
 app.use(
-  csurf({
-    cookie: {
-      secure: isProduction,
-      sameSite: isProduction && "Lax",
-      httpOnly: true,
-    },
-  })
+  "/images",
+  express.static(path.join(__dirname, "images"), { maxAge: "1d" })
 );
+
+// Set the XSRF token cookie helper and verify tokens on unsafe requests
+app.use(csrfProtection({ isProduction }));
 
 app.use(routes); // Connect all the routes
 

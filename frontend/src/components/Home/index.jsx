@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Redirect } from "react-router-dom";
+import { Navigate } from "react-router";
 import "./Home.css";
 import HomeFocus from "../HomeFocus";
 import Carousel from "../Carousel";
@@ -20,7 +20,7 @@ function Home({ searchTerm, setSearchTerm, searchState, setSearchState }) {
     dispatch(getPictures());
   }, []);
   if (!sessionUser) {
-    return <Redirect to="/" />;
+    return <Navigate to="/" replace />;
   }
   return (
     <div className="homeOuterShell">

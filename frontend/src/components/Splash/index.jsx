@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Redirect } from "react-router-dom";
+import { Navigate } from "react-router";
 import SignUpModal from "../SignUpModal";
 import {
   activateLogin,
@@ -18,7 +18,7 @@ function Splash() {
     dispatch(activateSignUp());
   };
   if (sessionUser) {
-    return <Redirect to="/home" />;
+    return <Navigate to="/home" replace />;
   }
   return (
     <div className="splashShell">

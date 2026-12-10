@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink } from "react-router";
 import { useSelector, useDispatch } from "react-redux";
 import SearchModal from "../SearchModal";
 
@@ -102,7 +102,7 @@ function Navigation({
           />
         )}
         <div className="navBar">
-          <NavLink exact to="/" className="homeLink">
+          <NavLink end to="/" className="homeLink">
             <button className="homeButton" onClick={homeClick}>
               <img className="logoText" src={src} alt="Logo"></img>
             </button>

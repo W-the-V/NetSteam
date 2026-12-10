@@ -1,5 +1,11 @@
-import { createStore, combineReducers, applyMiddleware, compose } from "redux";
-import thunk from "redux-thunk";
+import {
+  legacy_createStore as createStore,
+  combineReducers,
+  applyMiddleware,
+  compose,
+} from "redux";
+import { thunk } from "redux-thunk";
+import { createLogger } from "redux-logger";
 import session from "./session";
 import modalReducer from "./Modals";
 import menuReducer from "./showMenu";
@@ -18,13 +24,12 @@ const rootReducer = combineReducers({
 
 let enhancer;
 
-if (process.env.NODE_ENV === "production") {
+if (import.meta.env.PROD) {
   enhancer = applyMiddleware(thunk);
 } else {
-  const logger = require("redux-logger").default;
   const composeEnhancers =
     window.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ || compose;
-  enhancer = composeEnhancers(applyMiddleware(thunk, logger));
+  enhancer = composeEnhancers(applyMiddleware(thunk, createLogger({ collapsed: true })));
 }
 
 const configureStore = (preloadedState) => {
