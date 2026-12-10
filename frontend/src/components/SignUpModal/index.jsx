@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useId } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Modal from "react-modal";
 
@@ -7,8 +7,8 @@ import {
   deactivateLogin,
   activateLogin,
 } from "../../store/Modals";
-import { getAllVideos } from "../../store/videos";
 import * as sessionActions from "../../store/session";
+import FormErrors from "../FormErrors";
 
 Modal.setAppElement(document.getElementById("root"));
 
@@ -20,16 +20,18 @@ function SignUpModal({ email, setEmail }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState([]);
+  const id = useId();
+  const describedBy = errors.length ? `${id}-errors` : undefined;
   const onclick = () => {
     dispatch(deactivateSignUp());
   };
   const demoLogin = async () => {
-    dispatch(
-      sessionActions.login({
-        credential: "demo@demo.com",
-        password: "password",
-      })
-    );
+    setErrors([]);
+    try {
+      await dispatch(sessionActions.login({ credential: "demo@demo.com", password: "password" }));
+    } catch (res) {
+      return setErrors(res?.data?.errors || ["Demo login failed. Please try again."]);
+    }
     dispatch(deactivateSignUp());
     dispatch(deactivateLogin());
   };
@@ -45,11 +47,7 @@ function SignUpModal({ email, setEmail }) {
           password,
         })
       ).catch((res) => {
-        if (res.data && res.data.errors) {
-          if (res.data.errors == "email must be unique") {
-            setErrors(["Email already exists"]);
-          } else setErrors(res.data.errors);
-        }
+        setErrors(res?.data?.errors || ["Sign up failed. Please try again."]);
       });
     } else setErrors(["Passwords must match"]);
     if (res) {
@@ -69,26 +67,23 @@ function SignUpModal({ email, setEmail }) {
         <Modal
           isOpen={signUpState}
           onRequestClose={onclick}
-          contentLabel="Signup"
+          contentLabel="Sign up"
           className="defaultInner"
           overlayClassName="defaultOuter"
         >
           <div className="LoginShell">
             <div className="formTitle">
-              <h1>Sign Up</h1>
+              <h2>Sign Up</h2>
             </div>
             <form className="LoginForm" onSubmit={handleSubmit}>
-              <ul>
-                {errors.map((error, idx) => (
-                  <p className="modalErrors" key={idx}>
-                    {error}
-                  </p>
-                ))}
-              </ul>
+              <FormErrors id={`${id}-errors`} errors={errors} />
               <div className="inputBox">
-                <label>Email</label>
+                <label htmlFor={`${id}-email`}>Email</label>
                 <input
-                  type="text"
+                  id={`${id}-email`}
+                  type="email"
+                  autoComplete="email"
+                  aria-describedby={describedBy}
                   value={email}
                   className="formInput"
                   onChange={(e) => setEmail(e.target.value)}
@@ -96,9 +91,12 @@ function SignUpModal({ email, setEmail }) {
                 />
               </div>
               <div className="inputBox">
-                <label>Username</label>
+                <label htmlFor={`${id}-username`}>Username</label>
                 <input
+                  id={`${id}-username`}
                   type="text"
+                  autoComplete="username"
+                  aria-describedby={describedBy}
                   value={username}
                   className="formInput"
                   onChange={(e) => setUsername(e.target.value)}
@@ -106,9 +104,12 @@ function SignUpModal({ email, setEmail }) {
                 />
               </div>
               <div className="inputBox">
-                <label>Password</label>
+                <label htmlFor={`${id}-password`}>Password</label>
                 <input
+                  id={`${id}-password`}
                   type="password"
+                  autoComplete="new-password"
+                  aria-describedby={describedBy}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -116,9 +117,12 @@ function SignUpModal({ email, setEmail }) {
                 />
               </div>
               <div className="inputBox">
-                <label>Confirm Password</label>
+                <label htmlFor={`${id}-confirm`}>Confirm Password</label>
                 <input
+                  id={`${id}-confirm`}
                   type="password"
+                  autoComplete="new-password"
+                  aria-describedby={describedBy}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
@@ -129,12 +133,12 @@ function SignUpModal({ email, setEmail }) {
                 Sign Up
               </button>
               <div className="modalFooter">
-                <p className="modalFooterText" onClick={changeForm}>
+                <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
                   Already have an account? Login
-                </p>
-                <p className="modalFooterText" onClick={demoLogin}>
+                </button>
+                <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
                   Login as Demo User
-                </p>
+                </button>
               </div>
             </form>
           </div>

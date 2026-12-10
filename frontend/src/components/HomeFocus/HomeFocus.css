@@ -8,7 +8,6 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 1000px;
   border-radius: 8px;
 }
 .focusInnerShell {
@@ -16,12 +15,10 @@
   height: 87%;
   display: flex;
   justify-content: space-around;
-  min-width: 950px;
 }
 .videoOuterShell {
   height: 100%;
   width: 70%;
-  min-width: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -45,13 +42,14 @@
 }
 .focusAboutShell {
   width: 30%;
-  min-width: 350px;
   margin-left: 20px;
 }
 iframe {
   border-radius: 6px;
 }
 .gameImg {
+  /* YouTube thumbnails are 4:3 with letterboxing; crop to fill. */
+  object-fit: cover;
   width: 100%;
   max-height: 200px;
   border-radius: 8px;
@@ -89,7 +87,6 @@ iframe {
   font-size: 17px;
   margin-top: 15px;
   text-decoration: none;
-  outline: none;
   border: none;
   border-radius: 2px;
   height: 30px;
@@ -99,14 +96,14 @@ iframe {
 .genreButton:hover,
 .focusTitleButton:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .focusTitleButton {
   background-color: #2a475e;
   color: #66c0f4;
   font-size: 17px;
   text-decoration: none;
-  outline: none;
   border: none;
   border-radius: 4px;
   height: 30px;
@@ -123,6 +120,44 @@ iframe {
   margin: 0;
   padding: 0;
   margin-left: 5px;
-  color: #556772;
+  /* A12: was #556772 (2.7:1); now 6.4:1 on the panel. */
+  color: #9aa6b1;
   width: fit-content;
+}
+
+/* ---- A15: narrow screens ---- */
+@media (max-width: 900px) {
+  .homeFocusShell {
+    width: calc(100% - 16px);
+    margin: 8px;
+    margin-bottom: 0;
+    height: auto;
+    padding-bottom: 16px;
+  }
+  .focusInnerShell {
+    flex-direction: column;
+    height: auto;
+  }
+  /* The player keeps a 16:9 box when it no longer has the row's height. */
+  .videoOuterShell {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .focusAboutShell {
+    width: 100%;
+    margin-left: 0;
+    margin-top: 12px;
+  }
+  .aboutVideoText {
+    height: auto;
+  }
+  /* The same thumbnail as the player's poster; decorative (alt=""), and a
+     whole screen tall once stacked. */
+  .gameImg {
+    display: none;
+  }
+  .focusTitle {
+    font-size: 22px;
+  }
 }

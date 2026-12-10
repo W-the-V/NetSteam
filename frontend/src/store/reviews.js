@@ -1,87 +1,61 @@
 import { fetch } from "./csrf.js";
-const GET_REVIEWS = "reviews/get";
-const REMOVE_REVIEW = "reviews/remove";
-const ADD_REVIEW = "reviews/add";
+import { setVideoStats } from "./videos.js";
+import { statsFromReviews } from "../utils/reviewScore.js";
 
+const SET_REVIEWS = "reviews/set";
+
+// Replaces the stored reviews with one video's full list. Only one video's
+// reviews are shown at a time, so older lists don't need to be kept.
 export const setReviews = (reviews) => {
   return {
-    type: GET_REVIEWS,
+    type: SET_REVIEWS,
     payload: reviews,
   };
 };
-export const deleteReview = (reviewId) => {
-  return {
-    type: REMOVE_REVIEW,
-    payload: reviewId,
-  };
+
+// Every review response holds the video's full review list, so the video's
+// totals on the home page can be recomputed from it.
+const applyReviewList = (dispatch, videoId, reviewObj) => {
+  dispatch(setReviews(reviewObj));
+  if (videoId) dispatch(setVideoStats(Number(videoId), statsFromReviews(reviewObj)));
 };
-export const addReview = (review) => {
-  return {
-    type: ADD_REVIEW,
-    payload: review,
-  };
-};
+
 export const getVideoComments = (videoId) => async (dispatch) => {
-  let res = await fetch(`/api/reviews/video/${videoId}`);
-  dispatch(setReviews(res.data.reviewObj));
+  const res = await fetch(`/api/reviews/video/${videoId}`);
+  applyReviewList(dispatch, videoId, res.data.reviewObj);
   return res;
 };
 
-export const postComment = (
-  recommend,
-  score,
-  commentText,
-  userId,
-  videoId
-) => async (dispatch) => {
+// The author is always the logged-in user (the server uses the session).
+export const postComment = (recommend, score, commentText, videoId) => async (dispatch) => {
   const res = await fetch(`/api/reviews/video/${videoId}`, {
     method: "POST",
-    body: JSON.stringify({ recommend, score, commentText, userId }),
+    body: JSON.stringify({ recommend, score, commentText }),
   });
-  dispatch(setReviews(res.data.reviewObj));
-  return res.data.review;
-};
-
-export const editComment = (
-  recommend,
-  score,
-  commentText,
-  editId,
-  userId
-) => async (dispatch) => {
-  const res = await fetch(`/api/reviews/${editId}`, {
-    method: "POST",
-    body: JSON.stringify({ recommend, score, commentText, userId }),
-  });
-  dispatch(setReviews(res.data.reviewObj));
+  applyReviewList(dispatch, videoId, res.data.reviewObj);
   return res;
 };
 
-export const deleteComment = (editId, userId) => async (dispatch) => {
-  const res = await fetch(`api/reviews/${editId}`, {
-    method: "DELETE",
-    body: JSON.stringify({ userId }),
+export const editComment = (recommend, score, commentText, reviewId) => async (dispatch) => {
+  const res = await fetch(`/api/reviews/${reviewId}`, {
+    method: "POST",
+    body: JSON.stringify({ recommend, score, commentText }),
   });
-  dispatch(deleteReview(res.data.reviewId));
-  dispatch(setReviews(res.data.reviewObj));
+  applyReviewList(dispatch, res.data.reviewObj[reviewId]?.videoId, res.data.reviewObj);
+  return res;
+};
+
+export const deleteComment = (reviewId) => async (dispatch) => {
+  const res = await fetch(`/api/reviews/${reviewId}`, { method: "DELETE" });
+  applyReviewList(dispatch, res.data.videoId, res.data.reviewObj);
   return res;
 };
 
 const initialState = {};
 const reviewReducer = (state = initialState, action) => {
-  let newState;
   switch (action.type) {
-    case GET_REVIEWS:
-      newState = Object.assign({}, state, action.payload);
-      return newState;
-    case REMOVE_REVIEW:
-      newState = Object.assign({}, state);
-      delete newState[action.payload];
-      return newState;
-    case ADD_REVIEW:
-      newState = Object.assign({}, state);
-      newState[action.payload.id] = action.payload;
-      return newState;
+    case SET_REVIEWS:
+      return { ...action.payload };
     default:
       return state;
   }

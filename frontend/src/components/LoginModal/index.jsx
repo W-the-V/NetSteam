@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState, useId } from "react";
 import Modal from "react-modal";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -7,6 +7,7 @@ import {
   deactivateSignUp,
 } from "../../store/Modals";
 import * as sessionActions from "../../store/session";
+import FormErrors from "../FormErrors";
 
 Modal.setAppElement(document.getElementById("root"));
 
@@ -16,14 +17,16 @@ const LoginModal = () => {
   const [credential, setCredential] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState([]);
+  const id = useId();
+  const describedBy = errors.length ? `${id}-errors` : undefined;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrors([]);
     let res = await dispatch(
       sessionActions.login({ credential, password })
-    ).catch(async (res) => {
-      if (res.data && res.data.errors) setErrors(res.data.errors);
+    ).catch((res) => {
+      setErrors(res?.data?.errors || ["Login failed. Please try again."]);
     });
     if (res) {
       dispatch(deactivateLogin());
@@ -33,12 +36,12 @@ const LoginModal = () => {
     return res;
   };
   const demoLogin = async () => {
-    await dispatch(
-      sessionActions.login({
-        credential: "demo@demo.com",
-        password: "password",
-      })
-    );
+    setErrors([]);
+    try {
+      await dispatch(sessionActions.login({ credential: "demo@demo.com", password: "password" }));
+    } catch (res) {
+      return setErrors(res?.data?.errors || ["Demo login failed. Please try again."]);
+    }
     dispatch(deactivateSignUp());
     dispatch(deactivateLogin());
   };
@@ -62,20 +65,17 @@ const LoginModal = () => {
       >
         <div className="LoginShell">
           <div className="formTitle">
-            <h1>Login</h1>
+            <h2>Login</h2>
           </div>
           <form className="LoginForm" onSubmit={handleSubmit}>
-            <ul>
-              {errors.map((error, idx) => (
-                <p className="modalErrors" key={idx}>
-                  {error}
-                </p>
-              ))}
-            </ul>
+            <FormErrors id={`${id}-errors`} errors={errors} />
             <div className="inputBox">
-              <label>Username or Email</label>
+              <label htmlFor={`${id}-credential`}>Username or Email</label>
               <input
+                id={`${id}-credential`}
                 type="text"
+                autoComplete="username"
+                aria-describedby={describedBy}
                 value={credential}
                 onChange={(e) => setCredential(e.target.value)}
                 required
@@ -83,9 +83,12 @@ const LoginModal = () => {
               />
             </div>
             <div className="inputBox">
-              <label>Password</label>
+              <label htmlFor={`${id}-password`}>Password</label>
               <input
+                id={`${id}-password`}
                 type="password"
+                autoComplete="current-password"
+                aria-describedby={describedBy}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -96,12 +99,12 @@ const LoginModal = () => {
               Login
             </button>
             <div className="modalFooter">
-              <p className="modalFooterText" onClick={changeForm}>
-                Don't have an account yet? Sign Up
-              </p>
-              <p className="modalFooterText" onClick={demoLogin}>
+              <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
+                Don&apos;t have an account yet? Sign Up
+              </button>
+              <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
                 Login as Demo User
-              </p>
+              </button>
             </div>
           </form>
         </div>

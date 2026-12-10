@@ -1,85 +1,76 @@
-import React from "react";
 import { useDispatch } from "react-redux";
-import {
-  CarouselProvider,
-  Slider,
-  Slide,
-  ButtonBack,
-  ButtonNext,
-} from "pure-react-carousel";
+import { CarouselProvider, Slider, Slide, ButtonBack, ButtonNext } from "pure-react-carousel";
 import { setFocusModal } from "../../store/Modals";
 import { getVideoComments } from "../../store/reviews";
+import VideoThumb from "../VideoThumb";
+import useThumbsPerPage from "../../hooks/useThumbsPerPage";
 import "pure-react-carousel/dist/react-carousel.es.css";
+import Icon from "../Icon";
 import "./Carousel.css";
 
-function Carousel({ title, focusId, setFocusId, videos }) {
-  const dispatch = useDispatch();
-  const onClick1 = (id) => {
-    setFocusId(id);
-  };
-  const onClick2 = (id) => {
-    dispatch(setFocusModal(id));
-    dispatch(getVideoComments(id));
-  };
+const chunk = (items, size) => {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+};
 
-  function videoMap(videos) {
-    let count = Math.ceil(videos.length / 5);
-    let index = 0;
-    let slideTotal = 0;
-    let slideCount = 1;
-    let returnArr = [];
-    while (count) {
-      let slides = [];
-      while (slideTotal < videos.length && slideCount % 6 !== 0) {
-        const currentSlide = slideTotal;
-        slides.push(
-          <img
-            key={currentSlide}
-            className="slide"
-            alt={`slide${slideCount}`}
-            src={videos[slideTotal]?.imageURL}
-            onClick={() => onClick2(videos[currentSlide]?.id)}
-            onMouseEnter={
-              title === "Trending" ? () => onClick1(currentSlide) : null
-            }
-          ></img>
-        );
-        slideCount++;
-        slideTotal++;
-      }
-      returnArr.push(
-        <Slide className="carouselSlide" index={index} key={index}>
-          {slides}
-        </Slide>
-      );
-      slideCount = 1;
-      index++;
-      count--;
-    }
-    returnArr = [...returnArr];
-    return returnArr;
-  }
+// A titled, scrollable row of video thumbnails: five per page on desktop,
+// fewer on narrower screens (A15). Choosing a
+// thumbnail opens its detail modal. `onHover(index)`, if given, is called with
+// the video's position when it's hovered or focused (used by Trending).
+// Off-screen slides are inert, so Tab only reaches the visible thumbnails;
+// the Previous/Next buttons (or the arrow keys) page through the rest.
+function Carousel({ title, videos, onHover }) {
+  const dispatch = useDispatch();
+  const openVideo = (id) => {
+    dispatch(setFocusModal(id));
+    dispatch(getVideoComments(id)).catch(() => {});
+  };
+  const perPage = useThumbsPerPage();
+  const slides = chunk(videos, perPage);
+
   return (
-    <div className="carouselOuterShell">
+    <section className="carouselOuterShell" aria-label={title} style={{ "--per-page": perPage }}>
       <div className="carouselTitleShell">
-        <div className="carouselTitle">{title}</div>
+        <h2 className="carouselTitle plainHeading">{title}</h2>
       </div>
       <CarouselProvider
         naturalSlideWidth={100}
         naturalSlideHeight={125}
-        totalSlides={videos ? Math.ceil(Object.values(videos).length / 5) : 1}
+        totalSlides={slides.length}
+        // Changing the page size regroups the slides; start again at page 1.
+        key={perPage}
         infinite={true}
         className="carouselInnerShell"
       >
-        <ButtonBack className="carouselButton cbLeft">
-          <i className="fas fa-angle-left arrowLeft"></i>
+        <ButtonBack className="carouselButton cbLeft" aria-label={`Previous ${title} videos`}>
+          <Icon name="angle-left" className="arrowLeft" />
         </ButtonBack>
-        <Slider className="carouselSlider">{videos && videoMap(videos)}</Slider>
-        <ButtonNext className="carouselButton cbRight">
-          <i className="fas fa-angle-right arrowRight"></i>
+        <Slider className="carouselSlider" role="group" ariaLabel={`${title} videos`}>
+          {slides.map((group, slideIndex) => (
+            <Slide
+              className="carouselSlide"
+              index={slideIndex}
+              key={group[0].id}
+              role="group"
+              ariaLabel={`Page ${slideIndex + 1} of ${slides.length}`}
+            >
+              {group.map((video, i) => (
+                <VideoThumb
+                  key={video.id}
+                  video={video}
+                  onOpen={openVideo}
+                  onActive={onHover ? () => onHover(slideIndex * perPage + i) : undefined}
+                />
+              ))}
+            </Slide>
+          ))}
+        </Slider>
+        <ButtonNext className="carouselButton cbRight" aria-label={`Next ${title} videos`}>
+          <Icon name="angle-right" className="arrowRight" />
         </ButtonNext>
       </CarouselProvider>
-    </div>
+    </section>
   );
 }
 

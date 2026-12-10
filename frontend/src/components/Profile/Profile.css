@@ -83,7 +83,6 @@
   border: none;
   z-index: 1;
   height: 30px;
-  outline: none;
   text-decoration: none;
   border-radius: 4px;
   width: 52%;
@@ -98,7 +97,6 @@
 .chooseProfileBtn,
 .changeProfileBtn {
   border: none;
-  outline: none;
   text-decoration: none;
   cursor: pointer;
   border-radius: 6px;
@@ -111,7 +109,8 @@
 .chooseProfileBtn:hover,
 .changeProfileBtn:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 
 .pictureShell {
@@ -155,4 +154,70 @@
 }
 .profileBtnText {
   margin-right: 18%;
+}
+
+/* ---- A15: narrow screens ---- */
+@media (max-width: 900px) {
+  .profileInner {
+    width: calc(100% - 16px);
+    height: calc(100% - 80px);
+    overflow-y: auto;
+  }
+  .profileOuterShell {
+    height: auto;
+    padding-bottom: 16px;
+  }
+}
+@media (max-width: 700px) {
+  .profileTitle {
+    font-size: 32px;
+  }
+  .profilePictureShell {
+    flex-direction: column;
+    align-items: center;
+  }
+  .userProfilePicture {
+    width: 120px;
+    height: 120px;
+  }
+  .profileInputTextShell {
+    flex-direction: column;
+    align-items: stretch;
+    margin-left: 0;
+    margin-top: 16px;
+    font-size: 18px;
+  }
+  .profileInputText {
+    width: 100%;
+    margin-left: 0;
+    margin-top: 6px;
+    box-sizing: border-box;
+  }
+  .profileBtnShell {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .profileBtnText {
+    margin-right: 0;
+  }
+  .chooseTitle {
+    margin-bottom: 0;
+    font-size: 20px;
+  }
+  .pictureShell {
+    padding-top: 12px;
+    margin-top: 8px;
+  }
+  .selectPicture {
+    width: 64px;
+    height: 64px;
+    margin-left: 6px;
+    margin-right: 6px;
+  }
+  .selectPicture.active {
+    width: 54px;
+    height: 54px;
+  }
 }

@@ -9,7 +9,10 @@
     "sequelize": "sequelize",
     "db:migrate": "sequelize db:migrate",
     "db:seed": "sequelize db:seed:all",
-    "db:reset": "sequelize db:seed:undo:all && sequelize db:migrate:undo:all && sequelize db:migrate && sequelize db:seed:all"
+    "db:reset": "sequelize db:seed:undo:all && sequelize db:migrate:undo:all && sequelize db:migrate && sequelize db:seed:all",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "",
@@ -17,11 +20,12 @@
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "csrf": "^3.1.0",
     "express": "^5.3.0",
-    "express-async-handler": "^1.2.0",
+    "express-rate-limit": "^8.7.5",
     "express-validator": "^7.3.2",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
@@ -39,5 +43,12 @@
     "js-beautify": "^2.0.3",
     "glob": "^15.0.3",
     "editorconfig": "^4.0.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
   }
 }

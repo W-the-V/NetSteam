@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch } from "react-redux";
 import { Route, Routes, Navigate } from "react-router";
 import * as sessionActions from "./store/session";
@@ -12,36 +12,34 @@ function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchState, setSearchState] = useState(false);
   useEffect(() => {
-    dispatch(sessionActions.restoreUser()).then(() => setIsLoaded(true));
+    // Show the app even if the session check fails (logged out).
+    dispatch(sessionActions.restoreUser())
+      .catch(() => {})
+      .finally(() => setIsLoaded(true));
   }, [dispatch]);
 
   return (
     <>
       <Navigation
-        isLoaded={isLoaded}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
         searchState={searchState}
         setSearchState={setSearchState}
       />
       <LoginModal />
-      {isLoaded && (
-        <Routes>
-          <Route path="/" element={<Splash />} />
-          <Route
-            path="/home"
-            element={
-              <Home
-                searchTerm={searchTerm}
-                setSearchTerm={setSearchTerm}
-                searchState={searchState}
-                setSearchState={setSearchState}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      )}
+      {/* A10: the skip link in the header jumps here. */}
+      <main id="main" tabIndex={-1}>
+        {isLoaded && (
+          <Routes>
+            <Route path="/" element={<Splash />} />
+            <Route
+              path="/home"
+              element={<Home setSearchTerm={setSearchTerm} setSearchState={setSearchState} />}
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        )}
+      </main>
     </>
   );
 }

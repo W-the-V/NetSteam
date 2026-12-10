@@ -1,82 +1,71 @@
-import React, { useState, useEffect } from "react";
+import { useMemo, useRef, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import Modal from "react-modal";
 
-import {
-  setFocusModal,
-  deactivateFocus,
-  deactivateProfile,
-} from "../../store/Modals";
+import { setFocusModal } from "../../store/Modals";
 import { getVideoComments } from "../../store/reviews";
+import VideoThumb from "../VideoThumb";
+import Icon from "../Icon";
 import "./SearchModal.css";
 
-function SearchModal({
-  searchTerm,
-  setSearchTerm,
-  onclickSearch,
-  searchState,
-  setSearchState,
-}) {
+// Videos whose title or genre contains the term (case-insensitive).
+export function searchVideos(videos, term) {
+  const needle = term.trim().toLowerCase();
+  if (!needle) return [];
+  return videos.filter(
+    (video) =>
+      video.title.toLowerCase().includes(needle) || video.Genre?.type.toLowerCase().includes(needle)
+  );
+}
+
+// Search results, shown over the page while there's a search term. This is a
+// plain region, not a modal dialog, so the search box stays usable and
+// readable by screen readers while results update (A7, A8).
+function SearchModal({ searchTerm, onClose }) {
   const dispatch = useDispatch();
-  const onclick = () => {
-    setSearchTerm("");
-    onclickSearch();
-  };
-  const onClick2 = (id) => {
-    dispatch(setFocusModal(id));
-    dispatch(getVideoComments(id));
-  };
   const videoState = useSelector((state) => state.home.videos);
-  const focusState = useSelector((state) => state.modal.focus.status);
-  const profileState = useSelector((state) => state.modal.profile);
-  const videos = Object.values(videoState);
-  let [searchItems, setSearchItems] = useState([]);
+  const results = useMemo(() => searchVideos(Object.values(videoState), searchTerm), [videoState, searchTerm]);
+
+  const openVideo = (id) => {
+    dispatch(setFocusModal(id));
+    dispatch(getVideoComments(id)).catch(() => {});
+  };
+  // Escape inside the results closes them (the search box handles its own).
+  const regionRef = useRef(null);
   useEffect(() => {
-    if (
-      !document.querySelector(".searchBtnShell").classList.contains("active")
-    ) {
-      document.querySelector(".searchBtnShell").classList.add("active");
-    }
-    if (focusState) dispatch(deactivateFocus());
-    if (profileState) dispatch(deactivateProfile());
-    let result = videos.filter(
-      (video) =>
-        video.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        video.Genre.type.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-    setSearchItems(result);
-  }, [searchTerm]);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && regionRef.current?.contains(e.target)) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
-    <Modal
-      isOpen={searchTerm}
-      onRequestClose={onclick}
-      contentLabel="Signup"
-      className="searchInner"
-      overlayClassName="searchOuter"
-      shouldFocusAfterRender={false}
-    >
-      <div className="searchOuterShell">
-        <div className="searchTopShell">
-          {searchItems?.length ? (
-            <div className="resultsText">
-              {`${searchItems.length} results found for "${searchTerm}"`}
-            </div>
-          ) : (
-            <div className="resultsText">{`0 Results for "${searchTerm}"`}</div>
-          )}
-          <i className="fas fa-times searchCloseIco" onClick={onclick}></i>
+    <div className="searchOuter">
+      <section ref={regionRef} className="searchInner" aria-label="Search results">
+        <div className="searchOuterShell">
+          <div className="searchTopShell">
+            <p className="resultsText" aria-live="polite">
+              {results.length
+                ? `${results.length} results found for "${searchTerm}"`
+                : `0 Results for "${searchTerm}"`}
+            </p>
+            <button type="button" className="searchCloseIco plainButton" onClick={onClose} aria-label="Close search results">
+              <Icon name="close" />
+            </button>
+          </div>
+          <ul className="resultsShell">
+            {results.map((video) => (
+              <li key={video.id}>
+                <VideoThumb video={video} onOpen={openVideo} />
+              </li>
+            ))}
+          </ul>
         </div>
-        <div className="resultsShell">
-          {searchItems?.map((item) => (
-            <img
-              className="slide"
-              src={item?.imageURL}
-              onClick={() => onClick2(item?.id)}
-            ></img>
-          ))}
-        </div>
-      </div>
-    </Modal>
+      </section>
+    </div>
   );
 }
 export default SearchModal;

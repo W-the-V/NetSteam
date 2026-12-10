@@ -19,4 +19,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
   },
+  // Vitest (npm test). Components run in jsdom; API calls are answered by
+  // MSW handlers in src/test/server.js, so no backend is needed.
+  test: {
+    environment: "jsdom",
+    environmentOptions: { jsdom: { url: "http://localhost:3000/" } },
+    setupFiles: ["./src/test/setup.js"],
+    include: ["src/**/*.test.{js,jsx}"],
+    restoreMocks: true,
+  },
 });

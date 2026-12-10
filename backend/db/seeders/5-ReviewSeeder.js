@@ -57,26 +57,9 @@ module.exports = {
     };
     let reviews = seedReviews();
     return queryInterface.bulkInsert("Reviews", reviews);
-    /*
-      Add altering commands here.
-      Return a promise to correctly handle asynchronicity.
-
-      Example:
-      return queryInterface.bulkInsert('People', [{
-        name: 'John Doe',
-        isBetaMember: false
-      }], {});
-    */
   },
 
   down: (queryInterface, Sequelize) => {
     return queryInterface.bulkDelete("Reviews", null, {});
-    /*
-      Add reverting commands here.
-      Return a promise to correctly handle asynchronicity.
-
-      Example:
-      return queryInterface.bulkDelete('People', null, {});
-    */
   },
 };

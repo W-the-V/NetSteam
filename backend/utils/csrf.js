@@ -14,7 +14,7 @@ const csrfProtection = ({ isProduction }) => {
   const cookieOptions = {
     httpOnly: true,
     secure: isProduction,
-    sameSite: isProduction ? "lax" : undefined,
+    sameSite: "lax",
   };
 
   return (req, res, next) => {
@@ -31,6 +31,14 @@ const csrfProtection = ({ isProduction }) => {
         res.cookie(SECRET_COOKIE, secret, cookieOptions);
       }
       return tokens.create(secret);
+    };
+
+    // Sets the XSRF-TOKEN cookie the frontend reads (so it can't be httpOnly).
+    res.setXsrfCookie = () => {
+      res.cookie("XSRF-TOKEN", req.csrfToken(), {
+        secure: isProduction,
+        sameSite: "lax",
+      });
     };
 
     if (SAFE_METHODS.has(req.method)) return next();

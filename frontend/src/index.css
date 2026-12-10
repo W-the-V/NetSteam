@@ -3,7 +3,6 @@ body {
     Helvetica Neue, sans-serif;
   color: white;
   box-sizing: border-box;
-  outline: none;
 }
 ::-webkit-scrollbar {
   height: 8px;
@@ -76,7 +75,6 @@ body {
   align-items: center;
   padding: 20px;
   padding-top: 0px;
-  outline: none;
 }
 .modalFooterText {
   cursor: pointer;
@@ -102,7 +100,6 @@ body {
   z-index: 1;
   margin-top: 5px;
   height: 30px;
-  outline: none;
   text-decoration: none;
   border-radius: 4px;
 }
@@ -115,7 +112,6 @@ body {
   font-size: 18px;
   width: 100%;
   margin: 5px;
-  outline: none;
   border: none;
   text-decoration: none;
   border-radius: 2px;
@@ -143,9 +139,135 @@ body {
   border-radius: 4px;
   margin-top: 15px;
   cursor: pointer;
-  outline: none;
 }
 .modalButton:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
+}
+
+/* ---- Accessibility (Phase 6) ---- */
+
+/* A3: one visible focus indicator for keyboard users. Mouse clicks don't
+   trigger :focus-visible on buttons and links, so this doesn't show on click. */
+:focus-visible {
+  outline: 3px solid #66c0f4;
+  outline-offset: 2px;
+}
+/* Dialog containers receive focus when they open; the ring isn't useful there. */
+.ReactModal__Content:focus-visible {
+  outline: none;
+}
+
+/* Text for screen readers only. */
+.visuallyHidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A10: skip link, shown when focused. */
+.skipLink {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: #66c0f4;
+  color: #171a21;
+  font-weight: bold;
+  border-radius: 4px;
+  text-decoration: none;
+}
+.skipLink:focus {
+  top: 16px;
+}
+
+/* Buttons that should look like the plain text, icon or image they replaced.
+   :where() keeps specificity at 0, so each component's own class wins. */
+:where(.plainButton) {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Headings that replaced styled <div>s keep their old look (specificity 0,
+   so the component's class still sets the size). */
+:where(h1.plainHeading, h2.plainHeading, h3.plainHeading) {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* A8: form errors. */
+.formErrors ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.formErrors li {
+  margin: 0;
+}
+
+/* A14: respect the reduced-motion setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Dialog titles moved from h1 to h2 (the page has its own h1); same size. */
+.formTitle h2 {
+  font-size: 2em;
+  margin: 0.67em 0;
+}
+/* The skip link moves focus to <main>; no ring around the whole page. */
+main:focus {
+  outline: none;
+}
+
+/* O9: inline SVG icons (components/Icon.jsx) sit on the text baseline like
+   the old icon font. */
+.icon {
+  display: inline-block;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+}
+
+/* ---- A15: login and sign-up dialogs ---- */
+/* The input boxes were 100% wide plus padding and margin, so they stuck out
+   of the dialog; border-box keeps them inside at any width. */
+.inputBox,
+.formInput {
+  box-sizing: border-box;
+}
+.inputBox {
+  margin: 5px 0;
+}
+@media (max-width: 600px) {
+  .defaultInner {
+    width: calc(100% - 16px);
+  }
+  .formTitle h2 {
+    font-size: 1.6em;
+  }
+  .modalButton {
+    font-size: 18px;
+  }
 }

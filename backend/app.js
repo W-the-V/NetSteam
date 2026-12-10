@@ -3,17 +3,30 @@ const express = require("express");
 const morgan = require("morgan");
 const cors = require("cors");
 const helmet = require("helmet");
+const compression = require("compression");
 const cookieParser = require("cookie-parser");
-const { ValidationError } = require("sequelize");
 
 const routes = require("./routes");
 const { environment } = require("./config");
 const { csrfProtection } = require("./utils/csrf");
+const { httpError, sequelizeErrors, errorHandler } = require("./utils/errors");
+const { contentSecurityPolicy } = require("./utils/csp");
 const isProduction = environment === "production";
+const isTest = environment === "test";
 
 const app = express();
 
-app.use(morgan("dev"));
+// Request logging: colored and short in development, standard Apache-style
+// lines in production, none in tests.
+if (!isTest) app.use(morgan(isProduction ? "combined" : "dev"));
+
+// Behind Heroku-style proxies, use the client's IP from X-Forwarded-For
+// (needed for rate limiting and secure cookies).
+if (isProduction) app.set("trust proxy", 1);
+
+// O11: gzip/brotli-negotiated compression for JSON, HTML, JS and CSS
+// (/api/home is ~34 kB uncompressed). Skip it if the host already compresses.
+app.use(compression());
 
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: false }));
@@ -27,7 +40,7 @@ if (!isProduction) {
 // helmet helps set a variety of headers to better secure your app
 app.use(
   helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: contentSecurityPolicy({ isProduction }),
     // YouTube embeds refuse to play when no Referer is sent (helmet's default
     // is "no-referrer").
     referrerPolicy: { policy: "strict-origin-when-cross-origin" },
@@ -47,33 +60,14 @@ app.use(routes); // Connect all the routes
 
 // Catch unhandled requests and forward to error handler.
 app.use((_req, _res, next) => {
-  const err = new Error("The requested resource couldn't be found.");
-  err.title = "Resource Not Found";
-  err.errors = ["The requested resource couldn't be found."];
-  err.status = 404;
-  next(err);
+  next(
+    httpError(404, "Resource Not Found", [
+      "The requested resource couldn't be found.",
+    ])
+  );
 });
 
-// Process sequelize errors
-app.use((err, _req, _res, next) => {
-  // check if error is a Sequelize error:
-  if (err instanceof ValidationError) {
-    err.errors = err.errors.map((e) => e.message);
-    err.title = "Validation error";
-  }
-  next(err);
-});
-
-// Error formatter
-app.use((err, _req, res, _next) => {
-  res.status(err.status || 500);
-  console.error(err);
-  res.json({
-    title: err.title || "Server Error",
-    message: err.message,
-    errors: err.errors,
-    stack: isProduction ? null : err.stack,
-  });
-});
+app.use(sequelizeErrors);
+app.use(errorHandler({ isProduction }));
 
 module.exports = app;

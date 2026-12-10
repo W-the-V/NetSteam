@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Navigate } from "react-router";
 import "./Home.css";
@@ -8,47 +8,47 @@ import FocusModal from "../FocusModal";
 import Profile from "../Profile";
 import { getAllVideos } from "../../store/videos";
 import { getPictures } from "../../store/profile";
+import useDocumentTitle from "../../hooks/useDocumentTitle";
 
-function Home({ searchTerm, setSearchTerm, searchState, setSearchState }) {
+function Home({ setSearchTerm, setSearchState }) {
   const dispatch = useDispatch();
   const sessionUser = useSelector((state) => state.session.user);
-  const [focusId, setFocusId] = useState("1");
-  let videos = useSelector((state) => state.home.videos);
-  let genres = useSelector((state) => state.home.genres);
+  const videos = useSelector((state) => state.home.videos);
+  const genres = useSelector((state) => state.home.genres);
+  const [loadError, setLoadError] = useState(false);
+  useDocumentTitle("Home");
+
   useEffect(() => {
-    dispatch(getAllVideos());
-    dispatch(getPictures());
-  }, []);
+    dispatch(getAllVideos()).catch(() => setLoadError(true));
+    // Reviews carry their authors' pictures, so a failure here only affects
+    // the header avatar and the Profile modal.
+    dispatch(getPictures()).catch(() => {});
+  }, [dispatch]);
+
+  // Videos grouped by genre id, recomputed only when the videos change.
+  const videosByGenre = useMemo(() => {
+    const groups = {};
+    Object.values(videos).forEach((video) => {
+      (groups[video.genreId] ||= []).push(video);
+    });
+    return groups;
+  }, [videos]);
+
   if (!sessionUser) {
     return <Navigate to="/" replace />;
   }
   return (
     <div className="homeOuterShell">
       <Profile />
-      <FocusModal
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        searchState={searchState}
-        setSearchState={setSearchState}
-      />
-      <HomeFocus
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        searchState={searchState}
-        setSearchState={setSearchState}
-      />
-      {genres &&
-        genres?.map((genre) => (
-          <Carousel
-            key={genre?.id}
-            title={genre?.type}
-            videos={Object.values(videos).filter(
-              (video) => video.genreId === genre?.id
-            )}
-            focusId={focusId}
-            setFocusId={setFocusId}
-          />
-        ))}
+      <FocusModal setSearchTerm={setSearchTerm} setSearchState={setSearchState} />
+      <h1 className="visuallyHidden">NetSteam trailers</h1>
+      <div role="alert">
+        {loadError && <p className="modalErrors">Videos couldn&apos;t be loaded. Please reload the page.</p>}
+      </div>
+      <HomeFocus setSearchTerm={setSearchTerm} setSearchState={setSearchState} />
+      {genres.map((genre) => (
+        <Carousel key={genre.id} title={genre.type} videos={videosByGenre[genre.id] || []} />
+      ))}
     </div>
   );
 }

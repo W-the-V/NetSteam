@@ -78,6 +78,8 @@ Notes:
 - Use `DB_HOST=127.0.0.1`, not `localhost`. Node resolves `localhost` to IPv6 `::1` first, which can cause `ECONNREFUSED ::1:5432`.
 - `JWT_SECRET` can be any string. You can generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 - No AWS credentials are needed.
+- Optional: `LOGIN_RATE_LIMIT` (failed logins per IP per 15 minutes, default 10) and `SIGNUP_RATE_LIMIT` (sign-ups per IP per hour, default 10).
+- Optional: `CSP_UPGRADE_INSECURE=false` turns off the Content Security Policy's `upgrade-insecure-requests` in production, for running the production build over plain http (for example on localhost).
 
 ### 5. Create and seed the database
 
@@ -92,6 +94,8 @@ npm run db:seed
 ```
 
 The seed data includes a demo user (**demo@demo.com** / **password**), 19 random users, genres, 55 game trailers and reviews.
+
+After pulling changes that add migrations, run `npm run db:migrate` again.
 
 To drop all data and re-create it, which is also needed after pulling changes to the seed files:
 
@@ -134,6 +138,7 @@ Run these from the repository root.
 
 | Command | What it does |
 |---------|--------------|
+| `npm test` | Runs the backend and frontend test suites (`npm run test:backend` / `npm run test:frontend` for one). The backend tests need Postgres running; they use a separate `netsteam_test` database that they create and reset themselves. See [BASELINE.md](BASELINE.md) §6. |
 | `npm run lint` | Runs ESLint on the frontend. The existing code has known issues; see [BASELINE.md](BASELINE.md). |
 | `npm run build` | Builds the frontend for production into `frontend/dist`. |
 | `npm start` | Starts the backend without file watching. With `NODE_ENV=production`, it also serves `frontend/dist`. |
@@ -165,6 +170,7 @@ To add more pictures:
 | `ERR_INVALID_ARG_TYPE` from `pg/lib/connection.js` during migrate | `backend/.env` is missing or has no `DB_PASSWORD`. Check that the file exists in `backend/`. |
 | `docker: ... dockerDesktopLinuxEngine ... cannot find the file` | Docker Desktop isn't running. Start it and wait until `docker info` succeeds. |
 | Profile pictures are broken after pulling these changes | Your database still has the old S3 links. Run `npm run db:reset`. |
+| Video thumbnails are broken, or the API errors with `column "imageURL" does not exist` | Your database is missing a migration. Run `npm run db:migrate`. |
 | API calls return `403 invalid csrf token` | The `XSRF-TOKEN` cookie is missing or stale. Reload the page; in development the app fetches `/api/csrf/restore` on load. |
 | Frontend loads but API calls fail with a proxy error | The backend isn't running on port 5000. |
 

@@ -21,6 +21,12 @@ module.exports = {
   },
   jwtConfig: {
     secret: process.env.JWT_SECRET,
-    expiresIn: process.env.JWT_EXPIRES_IN,
+    // Seconds. Defaults to one week.
+    expiresIn: parseInt(process.env.JWT_EXPIRES_IN, 10) || 604800,
+  },
+  // Requests allowed per IP: failed logins per 15 minutes, sign-ups per hour.
+  rateLimits: {
+    login: parseInt(process.env.LOGIN_RATE_LIMIT, 10) || 10,
+    signup: parseInt(process.env.SIGNUP_RATE_LIMIT, 10) || 10,
   },
 };

@@ -1,19 +1,18 @@
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Navigate } from "react-router";
 import SignUpModal from "../SignUpModal";
-import {
-  activateLogin,
-  deactivateLogin,
-  activateSignUp,
-  deactivateSignUp,
-} from "../../store/Modals";
+import { deactivateLogin, activateSignUp } from "../../store/Modals";
+import useDocumentTitle from "../../hooks/useDocumentTitle";
 import "./Splash.css";
+
 function Splash() {
   const [email, setEmail] = useState("");
   const dispatch = useDispatch();
   const sessionUser = useSelector((state) => state.session.user);
-  const signup = () => {
+  useDocumentTitle("Video game trailers");
+  const signup = (e) => {
+    e.preventDefault();
     dispatch(deactivateLogin());
     dispatch(activateSignUp());
   };
@@ -24,22 +23,25 @@ function Splash() {
     <div className="splashShell">
       <SignUpModal email={email} setEmail={setEmail} />
       <div className="splashTitleShell">
-        <p className="splashTitle">
-          Video game trailers, information, discussion, and more.
-        </p>
+        <h1 className="splashTitle plainHeading">Video game trailers, information, discussion, and more.</h1>
         <div className="splashInputShell">
-          <div className="splashInputInner">
+          <form className="splashInputInner" onSubmit={signup} aria-label="Get started">
+            <label htmlFor="splash-email" className="visuallyHidden">
+              Email address
+            </label>
             <input
-              type="text"
+              id="splash-email"
+              type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="splashInput"
               placeholder="Email address"
             ></input>
-            <button className="splashButton" onClick={signup}>
+            <button type="submit" className="splashButton">
               Get Started
             </button>
-          </div>
+          </form>
         </div>
       </div>
     </div>

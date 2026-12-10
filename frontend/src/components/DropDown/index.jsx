@@ -1,61 +1,52 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
-import {
-  activateProfile,
-  deactivateProfile,
-  deactivateFocus,
-} from "../../store/Modals";
+import { activateProfile, deactivateProfile, deactivateFocus } from "../../store/Modals";
 import * as sessionActions from "../../store/session";
+import { ACCOUNT_MENU_ID, menuHandlers } from "./menuHandlers";
+import Icon from "../Icon";
 import "./DropDown.css";
-const DropDown = ({
-  setSearchTerm,
-  setSearchState,
-  onclickSearch,
-  searchState,
-}) => {
+
+// The profile menu under the avatar: Profile and Log Out.
+const DropDown = ({ open, onClose, onEscape, closeSearch, menuRef, triggerRef }) => {
   const dispatch = useDispatch();
   const profileState = useSelector((state) => state.modal.profile);
-  const logout = (e) => {
-    e.preventDefault();
-    document
-      .querySelector(".dropDownOuterShell")
-      .classList.add("hiddenComment");
-    setSearchTerm("");
-    if (searchState) onclickSearch();
+
+  const logout = () => {
+    onClose();
+    closeSearch();
     dispatch(deactivateProfile());
     dispatch(deactivateFocus());
-    dispatch(sessionActions.logout());
-  };
-  const devHover = () => {
-    document
-      .querySelector(".dropDownOuterShell")
-      .classList.add("hiddenComment");
-    document.querySelector(".userNameShell").classList.remove("active");
+    dispatch(sessionActions.logout()).catch(() => {
+      // The session is cleared locally either way; nothing to show.
+    });
   };
   const profileClick = () => {
-    if (!profileState) {
-      document
-        .querySelector(".dropDownOuterShell")
-        .classList.add("hiddenComment");
-      setSearchTerm("");
-      if (searchState) onclickSearch();
-      dispatch(deactivateFocus());
-      dispatch(activateProfile());
-    } else dispatch(deactivateProfile());
+    if (profileState) {
+      dispatch(deactivateProfile());
+      return;
+    }
+    // Focus the menu button first, so it gets focus back when the Profile
+    // dialog closes (the menu item is hidden by then).
+    onEscape();
+    closeSearch();
+    dispatch(deactivateFocus());
+    dispatch(activateProfile());
   };
   return (
     <div
-      className="dropDownOuterShell hiddenComment"
-      onMouseLeave={() => devHover()}
+      ref={menuRef}
+      id={ACCOUNT_MENU_ID}
+      className={open ? "dropDownOuterShell" : "dropDownOuterShell hiddenComment"}
+      onMouseLeave={onClose}
+      {...menuHandlers({ triggerRef, onClose, onEscape })}
     >
-      <i className="fas fa-caret-up upCaret"></i>
+      <Icon name="caret-up" className="upCaret" />
       <div className="dropDownShell">
-        <div className="dropDownBtn" onClick={profileClick}>
+        <button type="button" className="dropDownBtn plainButton" onClick={profileClick}>
           Profile
-        </div>
-        <div className="dropDownBtn" onClick={logout}>
+        </button>
+        <button type="button" className="dropDownBtn plainButton" onClick={logout}>
           Log Out
-        </div>
+        </button>
       </div>
     </div>
   );
