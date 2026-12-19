@@ -18,7 +18,7 @@ Pull requests run CI only. You can also start a deploy by hand from
 
 | Resource | Purpose | Approx. cost |
 |---|---|---|
-| App Service plan **B1** (Linux) | Hosts the Express server, which also serves the React build | ~$13/mo |
+| App Service plan **F1** Free (Linux). Use `-AppServiceSku B1` for Basic | Hosts the Express server, which also serves the React build. F1 sleeps when idle and allows 60 CPU-min/day; B1 is always on | F1 free, B1 ~$13/mo |
 | Web App `netsteam-xxxxxx`, Node 24 LTS | The app. HTTPS only, FTP/basic-auth publishing off | (in plan) |
 | PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
 | User-assigned managed identity | What GitHub Actions logs in as. Can only deploy to this Web App | free |
@@ -45,7 +45,7 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-ResourceGroup netsteam-rg -Location centralus -AppName netsteam -GitHubRepo W-the-V/NetSteam`.
+Options: `-AppServiceSku F1|B1 -ResourceGroup netsteam-rg -Location centralus -AppName netsteam -GitHubRepo W-the-V/NetSteam`.
 
 The script:
 1. Creates the resource group and deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min).
@@ -60,6 +60,12 @@ The script:
    named `production` under *Settings → Environments*.
 
 Then push to `main`, or run **Actions → Deploy to Azure → Run workflow**.
+
+### If setup fails with `SubscriptionIsOverQuotaForSku`
+
+New subscriptions can start with an App Service quota of 0. In the portal, open
+[Quotas](https://aka.ms/azure-quota), set the provider to **App Service**, pick your
+region, and request 1 instance of the tier you want (F1 or B1). Then re-run the script.
 
 ## Day-to-day
 

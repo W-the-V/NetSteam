@@ -20,8 +20,11 @@ param githubRepo string = 'W-the-V/NetSteam'
 @description('GitHub Actions environment name the deploy job uses.')
 param githubEnvironment string = 'production'
 
-@description('App Service plan SKU (B1 = Basic, cheapest tier with Always On).')
-param appServiceSku string = 'B1'
+@description('App Service plan SKU. F1 = Free (app sleeps when idle, 60 CPU-min/day); B1 = Basic (~$13/mo, Always On).')
+param appServiceSku string = 'F1'
+
+// Free and Shared tiers don't support Always On.
+var alwaysOn = !contains(['F1', 'D1'], toUpper(appServiceSku))
 
 @description('PostgreSQL administrator login name.')
 param postgresAdminLogin string = 'netsteamadmin'
@@ -118,7 +121,7 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
       linuxFxVersion: 'NODE|24-lts'
       // Runs migrations + seeders (both tracked, so safe on every start), then the server.
       appCommandLine: 'npm run start:azure'
-      alwaysOn: true
+      alwaysOn: alwaysOn
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       http20Enabled: true

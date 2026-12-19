@@ -21,6 +21,9 @@
 param(
   [string]$ResourceGroup = 'netsteam-rg',
   [string]$Location = 'centralus',
+  # F1 = Free (sleeps when idle). B1 = Basic, always on, needs App Service quota.
+  [ValidateSet('F1', 'B1', 'B2', 'B3', 'S1', 'P0v3', 'P1v3')]
+  [string]$AppServiceSku = 'F1',
   [string]$AppName = 'netsteam',
   [string]$GitHubRepo = 'W-the-V/NetSteam',
   [string]$GitHubEnvironment = 'production'
@@ -94,7 +97,7 @@ $deployment = az deployment group create `
   --resource-group $ResourceGroup `
   --name "netsteam-$(Get-Date -Format yyyyMMddHHmmss)" `
   --template-file (Join-Path $infraDir 'main.bicep') `
-  --parameters appName=$AppName location=$Location githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
+  --parameters appName=$AppName location=$Location appServiceSku=$AppServiceSku githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
                postgresAdminPassword=$($secrets.postgresAdminPassword) `
                jwtSecret=$($secrets.jwtSecret) `
   --query properties.outputs -o json | ConvertFrom-Json
