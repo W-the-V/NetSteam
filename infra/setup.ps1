@@ -17,12 +17,20 @@
 
 .EXAMPLE
   ./infra/setup.ps1
-  ./infra/setup.ps1 -ResourceGroup netsteam-rg -Location westus3
+  ./infra/setup.ps1
+  ./infra/setup.ps1 -EnvironmentName ''   # create a dedicated environment instead
 #>
 [CmdletBinding()]
 param(
   [string]$ResourceGroup = 'netsteam-rg',
+  # Region for NetSteam's resources. When sharing an environment, its region is
+  # used instead (a Container App must be in its environment's region).
   [string]$Location = 'eastus2',
+  # Existing Container Apps environment to deploy into. This subscription allows
+  # only one environment, so NetSteam shares bullseye-env. Pass -EnvironmentName ''
+  # to create a dedicated environment instead.
+  [string]$EnvironmentResourceGroup = 'bullseye-demo',
+  [string]$EnvironmentName = 'bullseye-env',
   # 0 = scale to zero when idle (cheapest). 1 = always one replica running.
   [ValidateRange(0, 1)]
   [int]$MinReplicas = 0,
@@ -93,6 +101,22 @@ if ($groupExists -eq 'true') {
   if ($LASTEXITCODE -ne 0) { throw 'Could not create the resource group.' }
 }
 
+# --- Shared Container Apps environment ---------------------------------------
+$envParams = @()
+if ($EnvironmentName) {
+  $sharedEnv = az resource show --resource-group $EnvironmentResourceGroup --name $EnvironmentName `
+    --resource-type Microsoft.App/managedEnvironments -o json 2>$null | ConvertFrom-Json
+  if ($LASTEXITCODE -ne 0 -or -not $sharedEnv) {
+    throw "Container Apps environment '$EnvironmentName' not found in resource group '$EnvironmentResourceGroup'."
+  }
+  # 'Central US' -> 'centralus'
+  $Location = ($sharedEnv.location -replace '\s', '').ToLower()
+  $envParams = @("existingEnvironmentId=$($sharedEnv.id)")
+  $profileNames = @($sharedEnv.properties.workloadProfiles | ForEach-Object { $_.name })
+  if ($profileNames -contains 'Consumption') { $envParams += 'workloadProfileName=Consumption' }
+  Write-Host "Sharing Container Apps environment $EnvironmentName ($Location)" -ForegroundColor Cyan
+}
+
 # --- Keep the running image on re-runs ---------------------------------------
 # Bicep sets the container image; reuse whatever GitHub Actions last deployed so
 # re-running this script doesn't roll the app back to the placeholder.
@@ -114,7 +138,7 @@ $deployment = az deployment group create `
   --template-file (Join-Path $infraDir 'main.bicep') `
   --parameters appName=$AppName location=$Location minReplicas=$MinReplicas githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
                postgresAdminPassword=$($secrets.postgresAdminPassword) `
-               jwtSecret=$($secrets.jwtSecret) $imageParam `
+               jwtSecret=$($secrets.jwtSecret) $imageParam $envParams `
   --query properties.outputs -o json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $deployment) { throw 'Bicep deployment failed (see errors above).' }
 

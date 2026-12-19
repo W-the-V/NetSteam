@@ -1,6 +1,7 @@
 // NetSteam on Azure Container Apps
 //   - Azure Container Registry (Basic) holding the app image
-//   - Container Apps environment (Consumption) + Log Analytics for logs
+//   - Container Apps environment (Consumption) + Log Analytics for logs,
+//     or an existing environment shared with other apps (existingEnvironmentId)
 //   - Container App running the image; scales to zero when idle
 //   - Azure Database for PostgreSQL Flexible Server (+ "netsteam" database)
 //   - Managed identities: one the app uses to pull from the registry, and one
@@ -24,6 +25,12 @@ param githubEnvironment string = 'production'
 
 @description('Container image to run. Leave the default on first setup; GitHub Actions replaces it with the real app image. setup.ps1 passes the current image on re-runs.')
 param containerImage string = 'mcr.microsoft.com/k8se/quickstart:latest'
+
+@description('Resource ID of an existing Container Apps environment to deploy into. Empty = create a new environment (and Log Analytics workspace) for NetSteam. The environment must be in the same region as `location`.')
+param existingEnvironmentId string = ''
+
+@description('Workload profile to run on, for environments that use workload profiles (e.g. Consumption). Empty for consumption-only environments.')
+param workloadProfileName string = ''
 
 @description('Minimum replicas. 0 = scale to zero when idle (cheapest; first request after idle takes a few seconds).')
 @minValue(0)
@@ -50,6 +57,7 @@ var registryName = '${replace(appName, '-', '')}${suffix}'
 var postgresName = '${appName}-pg-${suffix}'
 var containerAppName = '${appName}-app'
 var databaseName = 'netsteam'
+var useExistingEnvironment = !empty(existingEnvironmentId)
 
 // The placeholder image listens on port 80; the NetSteam image listens on 8080.
 var isPlaceholderImage = startsWith(containerImage, 'mcr.microsoft.com/k8se/quickstart')
@@ -143,7 +151,7 @@ resource pullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // ---------------------------------------------------------------- Container Apps
 
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if (!useExistingEnvironment) {
   name: '${appName}-logs'
   location: location
   properties: {
@@ -154,15 +162,15 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
+resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = if (!useExistingEnvironment) {
   name: '${appName}-env'
   location: location
   properties: {
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
-        customerId: logs.properties.customerId
-        sharedKey: logs.listKeys().primarySharedKey
+        customerId: logs!.properties.customerId
+        sharedKey: logs!.listKeys().primarySharedKey
       }
     }
   }
@@ -178,7 +186,8 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
     }
   }
   properties: {
-    managedEnvironmentId: environment.id
+    managedEnvironmentId: useExistingEnvironment ? existingEnvironmentId : environment!.id
+    workloadProfileName: empty(workloadProfileName) ? null : workloadProfileName
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: {
@@ -278,6 +287,16 @@ resource deployReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.reader)
     principalId: deployIdentity.properties.principalId
     principalType: 'ServicePrincipal'
+  }
+}
+
+// Read access to a shared environment in another resource group
+module deployEnvironmentReader 'modules/environment-reader.bicep' = if (useExistingEnvironment) {
+  name: 'netsteam-env-reader'
+  scope: resourceGroup(split(existingEnvironmentId, '/')[4])
+  params: {
+    environmentName: last(split(existingEnvironmentId, '/'))
+    principalId: deployIdentity.properties.principalId
   }
 }
 

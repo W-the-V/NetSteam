@@ -20,10 +20,26 @@ Pull requests run CI only. You can also start a deploy by hand from
 | Resource | Purpose | Approx. cost |
 |---|---|---|
 | Container App `netsteam-app` (0.5 vCPU, 1 GiB) | Runs the image: Express serves the API and the React build. Scales to zero when idle | Usually free (monthly free grant) |
-| Container Apps environment + Log Analytics | Hosting environment and container logs | ~$0–2/mo |
+| Container Apps environment | Shared: NetSteam runs in the existing `bullseye-env` (resource group `bullseye-demo`, Central US), whose Log Analytics workspace also collects NetSteam's logs | (existing) |
 | Container Registry **Basic** | Stores the app images | ~$5/mo |
 | PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
 | 2 user-assigned managed identities | One lets the app pull images. The other is what GitHub Actions logs in as (push images, update this app only) | free |
+
+### Shared environment
+
+This Azure subscription allows only **one** Container Apps environment, and
+`bullseye-env` already uses it. NetSteam therefore runs as a separate app inside
+that environment: it has its own revisions, scaling, secrets and URL, but:
+
+- Deleting `bullseye-env` or the `bullseye-demo` resource group also takes NetSteam down.
+- NetSteam's resources (registry, database) are created in the environment's region, Central US.
+- The GitHub deploy identity gets **Reader** on `bullseye-env`, and nothing more in `bullseye-demo`.
+
+On a subscription that allows another environment, run
+`./infra/setup.ps1 -EnvironmentName ''` to give NetSteam its own environment and
+Log Analytics workspace (in `-Location`).
+
+### Scale to zero
 
 Because the app scales to zero, the first request after it has been idle takes
 a few seconds while a container starts. To keep one replica always running
@@ -50,7 +66,8 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-Location eastus2 -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`.
+Options: `-EnvironmentResourceGroup bullseye-demo -EnvironmentName bullseye-env -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`
+(and `-Location eastus2`, used only with `-EnvironmentName ''`).
 
 The script:
 1. Deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min). On the first run, the
