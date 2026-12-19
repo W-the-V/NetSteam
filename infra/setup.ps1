@@ -31,9 +31,11 @@ param(
   # to create a dedicated environment instead.
   [string]$EnvironmentResourceGroup = 'bullseye-demo',
   [string]$EnvironmentName = 'bullseye-env',
-  # 0 = scale to zero when idle (cheapest). 1 = always one replica running.
+  # 1 = always one replica running, so pages load instantly (default).
+  # 0 = scale to zero when idle: cheapest, but the first visit after idle waits
+  # a few seconds for a container to start.
   [ValidateRange(0, 1)]
-  [int]$MinReplicas = 0,
+  [int]$MinReplicas = 1,
   # Custom domains to add (DNS records must exist first; the script prints them).
   # Domains already on the app are always kept, so re-runs don't need this.
   [string[]]$CustomDomains = @(),

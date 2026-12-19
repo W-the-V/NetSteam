@@ -35,10 +35,10 @@ param workloadProfileName string = ''
 @description('Custom domains for the app, e.g. [{ name: \'netsteam-demo.com\', certificateId: \'<managed certificate resource ID>\' }]. Use an empty certificateId for a domain whose certificate is not issued yet (it is added unbound). setup.ps1 builds this list, keeping domains already on the app.')
 param customDomains array = []
 
-@description('Minimum replicas. 0 = scale to zero when idle (cheapest; first request after idle takes a few seconds).')
+@description('Minimum replicas. 1 = always running, instant page loads. 0 = scale to zero when idle (cheapest; first request after idle takes a few seconds).')
 @minValue(0)
 @maxValue(1)
-param minReplicas int = 0
+param minReplicas int = 1
 
 @description('PostgreSQL administrator login name.')
 param postgresAdminLogin string = 'netsteamadmin'

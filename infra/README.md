@@ -22,7 +22,7 @@ Pull requests run CI only. You can also start a deploy by hand from
 
 | Resource | Purpose | Approx. cost |
 |---|---|---|
-| Container App `netsteam-app` (0.5 vCPU, 1 GiB) | Runs the image: Express serves the API and the React build. Scales to zero when idle | Usually free (monthly free grant) |
+| Container App `netsteam-app` (0.5 vCPU, 1 GiB) | Runs the image: Express serves the API and the React build. One replica always running | ~$5–15/mo beyond the free grant (idle rate when no traffic) |
 | Container Apps environment | Shared: NetSteam runs in the existing `bullseye-env` (resource group `bullseye-demo`, Central US), whose Log Analytics workspace also collects NetSteam's logs | (existing) |
 | Container Registry **Basic** | Stores the app images | ~$5/mo |
 | PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
@@ -42,11 +42,11 @@ On a subscription that allows another environment, run
 `./infra/setup.ps1 -EnvironmentName ''` to give NetSteam its own environment and
 Log Analytics workspace (in `-Location`).
 
-### Scale to zero
+### Always on
 
-Because the app scales to zero, the first request after it has been idle takes
-a few seconds while a container starts. To keep one replica always running
-(costs more), run the setup script with `-MinReplicas 1`.
+One replica always runs (`-MinReplicas 1`, the default), so pages load instantly. To save
+money, run the setup script with `-MinReplicas 0`: the app then scales to zero when idle,
+and the first request after an idle period takes a few seconds while a container starts.
 
 When the container starts, it runs `sequelize db:migrate`, then `db:seed:all`, then the
 server. Migrations and seeders are tracked in the database, so each one runs only once.
@@ -69,7 +69,7 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-CustomDomains <domain>, <domain>` (see [Custom domain](#custom-domain)), `-EnvironmentResourceGroup bullseye-demo -EnvironmentName bullseye-env -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`
+Options: `-CustomDomains <domain>, <domain>` (see [Custom domain](#custom-domain)), `-EnvironmentResourceGroup bullseye-demo -EnvironmentName bullseye-env -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 1 -GitHubRepo W-the-V/NetSteam`
 (and `-Location eastus2`, used only with `-EnvironmentName ''`).
 
 The script:
