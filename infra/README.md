@@ -1,0 +1,77 @@
+# Deploying NetSteam to Azure
+
+Pushes to `main` build, test and deploy the app to Azure automatically.
+
+```
+GitHub push ──► Build & test (GitHub Actions) ──► Deploy (OIDC, no passwords)
+                 • React build (Node 16)            • az webapp deploy deploy.zip
+                 • backend deps (Node 22)           • waits for /api/home
+                 • deploy.zip booted against
+                   Postgres 16: migrate, seed,
+                   HTTP smoke test
+```
+
+## What runs in Azure
+
+| Resource | Purpose | Approx. cost |
+|---|---|---|
+| App Service plan **B1** (Linux) | Hosts the Express server, which also serves the React build | ~$13/mo |
+| Web App `netsteam-xxxxxx`, Node 22 LTS | The app. HTTPS only, FTP/basic-auth publishing off | (in plan) |
+| PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
+| User-assigned managed identity | What GitHub Actions logs in as. Can only deploy to this Web App | free |
+
+On each start, App Service runs `npm run start:azure`, which runs
+`sequelize db:migrate`, then `db:seed:all`, then the server. Migrations and seeders are
+tracked in the database, so each one runs only once, even across restarts.
+
+Configuration (App Service → Environment variables):
+`NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`,
+`SCM_DO_BUILD_DURING_DEPLOYMENT=false`, `WEBSITE_RUN_FROM_PACKAGE=1`.
+
+## One-time setup
+
+Prerequisites:
+- [Azure CLI](https://aka.ms/installazurecli), and an Azure subscription where you are
+  **Owner** (or Contributor + User Access Administrator). The template assigns a role.
+- Optional: [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`.
+  With it, the script sets the GitHub secrets for you.
+
+Run from the repo root:
+
+```powershell
+./infra/setup.ps1
+```
+
+Options: `-ResourceGroup netsteam-rg -Location eastus2 -AppName netsteam -GitHubRepo W-the-V/NetSteam`.
+
+The script:
+1. Creates the resource group and deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min).
+2. Generates a DB password and JWT secret and saves them in `infra/.secrets.local.json`.
+   The file is git-ignored. Keep it, because re-runs reuse it.
+3. Creates the `production` environment in GitHub and sets:
+   - **Secrets:** `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
+   - **Variables:** `AZURE_WEBAPP_NAME`, `AZURE_RESOURCE_GROUP`
+
+   Without `gh`, the script prints these values. Add them under
+   *Settings → Secrets and variables → Actions*, and create an environment
+   named `production` under *Settings → Environments*.
+
+Then push to `main`, or run **Actions → CI/CD - Azure → Run workflow**.
+
+## Day-to-day
+
+- **Pull requests:** build and smoke test only. Nothing is deployed.
+- **Merge or push to `main`:** build, smoke test, then deploy.
+- **Optional:** under *Settings → Environments → production*, add required reviewers to approve deploys by hand.
+- **Logs:** `az webapp log tail -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
+- **Shell on the server:** `az webapp ssh -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
+- **Connect to the DB from your PC:** add your IP first:
+  `az postgres flexible-server firewall-rule create -g netsteam-rg -n <server> --rule-name me --start-ip-address <ip>`
+- **Tear everything down:** `az group delete -n netsteam-rg`
+
+## Local development
+
+Unchanged: `backend/.env` with `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_HOST`,
+`JWT_SECRET`, `JWT_EXPIRES_IN`. Then `npm start` in `backend/` and in `frontend/`.
+Note that `react-scripts` 4 needs **Node 16** to build. On newer Node it fails
+with an OpenSSL/postcss error.

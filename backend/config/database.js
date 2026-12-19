@@ -18,12 +18,17 @@ module.exports = {
   production: {
     use_env_variable: 'DATABASE_URL',
     dialect: 'postgres',
-    dialectOptions: {
-      ssl: {
-        require: true,
-        rejectUnauthorized: false
-      }
-    },
+    // Azure Database for PostgreSQL requires TLS. DB_SSL=false is only for
+    // local/CI databases that don't offer TLS.
+    dialectOptions:
+      process.env.DB_SSL === 'false'
+        ? {}
+        : {
+            ssl: {
+              require: true,
+              rejectUnauthorized: false
+            }
+          },
     seederStorage: 'sequelize'
   }
 };

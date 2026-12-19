@@ -1,0 +1,141 @@
+<#
+.SYNOPSIS
+  One-time Azure setup for NetSteam: creates all Azure resources and wires up
+  GitHub Actions so pushes to main deploy automatically.
+
+.DESCRIPTION
+  1. Creates (or reuses) a resource group.
+  2. Deploys infra/main.bicep: App Service, PostgreSQL, GitHub OIDC identity.
+  3. Saves the values GitHub Actions needs as repository secrets/variables
+     (uses the GitHub CLI if installed and logged in, otherwise prints them).
+
+  Safe to re-run: Bicep deployments are idempotent. Re-running with new
+  generated secrets would rotate the DB password and JWT secret, so the script
+  reuses the ones it saved in infra/.secrets.local.json.
+
+.EXAMPLE
+  ./infra/setup.ps1
+  ./infra/setup.ps1 -ResourceGroup netsteam-rg -Location westus3
+#>
+[CmdletBinding()]
+param(
+  [string]$ResourceGroup = 'netsteam-rg',
+  [string]$Location = 'eastus2',
+  [string]$AppName = 'netsteam',
+  [string]$GitHubRepo = 'W-the-V/NetSteam',
+  [string]$GitHubEnvironment = 'production'
+)
+
+# 'Continue' because Windows PowerShell 5.1 turns stderr from native tools
+# (az/gh warnings) into terminating errors under 'Stop'. Exit codes are
+# checked explicitly instead.
+$ErrorActionPreference = 'Continue'
+$infraDir = $PSScriptRoot
+$secretsFile = Join-Path $infraDir '.secrets.local.json'
+
+function New-RandomSecret([int]$Length = 32) {
+  $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'.ToCharArray()
+  $bytes = New-Object byte[] $Length
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $s = -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
+  # Guarantee upper, lower and digit for PostgreSQL's complexity rules.
+  return 'Aa1' + $s
+}
+
+function Assert-Command($name, $hint) {
+  if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
+    throw "$name not found. $hint"
+  }
+}
+
+Assert-Command 'az' 'Install the Azure CLI: https://aka.ms/installazurecli'
+
+# --- Azure login --------------------------------------------------------------
+$account = az account show -o json 2>$null | ConvertFrom-Json
+if (-not $account) {
+  az login | Out-Null
+  $account = az account show -o json | ConvertFrom-Json
+  if (-not $account) { throw 'Azure login failed.' }
+}
+Write-Host "Subscription: $($account.name) ($($account.id))" -ForegroundColor Cyan
+
+# --- Secrets (generated once, reused on re-runs) ------------------------------
+if (Test-Path $secretsFile) {
+  $secrets = Get-Content $secretsFile -Raw | ConvertFrom-Json
+  Write-Host "Reusing secrets from $secretsFile"
+} else {
+  $secrets = [pscustomobject]@{
+    postgresAdminPassword = New-RandomSecret 32
+    jwtSecret             = New-RandomSecret 48
+  }
+  $secrets | ConvertTo-Json | Out-File -Encoding utf8 $secretsFile
+  Write-Host "Generated secrets -> $secretsFile (git-ignored; keep it safe)"
+}
+
+# --- Resource providers & group -----------------------------------------------
+foreach ($ns in 'Microsoft.Web', 'Microsoft.DBforPostgreSQL', 'Microsoft.ManagedIdentity') {
+  az provider register --namespace $ns --only-show-errors | Out-Null
+}
+
+Write-Host "Creating resource group $ResourceGroup in $Location..." -ForegroundColor Cyan
+az group create --name $ResourceGroup --location $Location -o none
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the resource group.' }
+
+# --- Deploy infrastructure ----------------------------------------------------
+Write-Host 'Deploying infrastructure (PostgreSQL takes ~5-10 minutes)...' -ForegroundColor Cyan
+$deployment = az deployment group create `
+  --resource-group $ResourceGroup `
+  --name "netsteam-$(Get-Date -Format yyyyMMddHHmmss)" `
+  --template-file (Join-Path $infraDir 'main.bicep') `
+  --parameters appName=$AppName githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
+               postgresAdminPassword=$($secrets.postgresAdminPassword) `
+               jwtSecret=$($secrets.jwtSecret) `
+  --query properties.outputs -o json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $deployment) { throw 'Bicep deployment failed (see errors above).' }
+
+$values = [ordered]@{
+  AZURE_CLIENT_ID       = $deployment.deployClientId.value
+  AZURE_TENANT_ID       = $deployment.tenantId.value
+  AZURE_SUBSCRIPTION_ID = $deployment.subscriptionId.value
+}
+$variables = [ordered]@{
+  AZURE_WEBAPP_NAME    = $deployment.webAppName.value
+  AZURE_RESOURCE_GROUP = $ResourceGroup
+}
+
+# --- GitHub configuration -----------------------------------------------------
+$ghReady = $false
+if (Get-Command gh -ErrorAction SilentlyContinue) {
+  gh auth status 2>$null | Out-Null
+  $ghReady = ($LASTEXITCODE -eq 0)
+}
+
+if ($ghReady) {
+  Write-Host "Configuring GitHub repo $GitHubRepo..." -ForegroundColor Cyan
+  # Create the deployment environment the Azure identity trusts.
+  gh api --method PUT "repos/$GitHubRepo/environments/$GitHubEnvironment" --silent
+  if ($LASTEXITCODE -ne 0) { throw "Could not create GitHub environment '$GitHubEnvironment'." }
+  foreach ($k in $values.Keys) {
+    gh secret set $k --repo $GitHubRepo --body $values[$k]
+    if ($LASTEXITCODE -ne 0) { throw "Could not set secret $k." }
+  }
+  foreach ($k in $variables.Keys) {
+    gh variable set $k --repo $GitHubRepo --body $variables[$k]
+    if ($LASTEXITCODE -ne 0) { throw "Could not set variable $k." }
+  }
+  Write-Host 'GitHub secrets and variables set.' -ForegroundColor Green
+} else {
+  Write-Host ''
+  Write-Host 'GitHub CLI not available/logged in. Add these in GitHub:' -ForegroundColor Yellow
+  Write-Host "  https://github.com/$GitHubRepo/settings/secrets/actions"
+  Write-Host '  Secrets:'
+  foreach ($k in $values.Keys) { Write-Host "    $k = $($values[$k])" }
+  Write-Host '  Variables:'
+  foreach ($k in $variables.Keys) { Write-Host "    $k = $($variables[$k])" }
+}
+
+Write-Host ''
+Write-Host 'Done.' -ForegroundColor Green
+Write-Host "  App URL:     $($deployment.webAppUrl.value)"
+Write-Host "  PostgreSQL:  $($deployment.postgresServer.value)"
+Write-Host '  Push to main (or run the "CI/CD - Azure" workflow) to deploy.'

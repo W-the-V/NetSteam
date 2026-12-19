@@ -114,3 +114,9 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Build output / deployment package
+frontend/build/
+deploy/
+deploy.zip
+infra/.secrets.local.json

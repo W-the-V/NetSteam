@@ -8,7 +8,10 @@
     "sequelize-cli": "sequelize-cli",
     "start": "per-env",
     "start:development": "nodemon -r dotenv/config ./bin/www",
-    "start:production": "node ./bin/www"
+    "start:production": "node ./bin/www",
+    "db:migrate": "node node_modules/sequelize-cli/lib/sequelize db:migrate",
+    "db:seed": "node node_modules/sequelize-cli/lib/sequelize db:seed:all",
+    "start:azure": "npm run db:migrate && npm run db:seed && node ./bin/www"
   },
   "keywords": [],
   "author": "",
