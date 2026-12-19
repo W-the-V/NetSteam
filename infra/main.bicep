@@ -32,6 +32,9 @@ param existingEnvironmentId string = ''
 @description('Workload profile to run on, for environments that use workload profiles (e.g. Consumption). Empty for consumption-only environments.')
 param workloadProfileName string = ''
 
+@description('Custom domains for the app, e.g. [{ name: \'netsteam-demo.com\', certificateId: \'<managed certificate resource ID>\' }]. Use an empty certificateId for a domain whose certificate is not issued yet (it is added unbound). setup.ps1 builds this list, keeping domains already on the app.')
+param customDomains array = []
+
 @description('Minimum replicas. 0 = scale to zero when idle (cheapest; first request after idle takes a few seconds).')
 @minValue(0)
 @maxValue(1)
@@ -195,6 +198,13 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: targetPort
         transport: 'auto'
         allowInsecure: false
+        customDomains: [
+          for domain in customDomains: {
+            name: domain.name
+            bindingType: empty(domain.certificateId) ? 'Disabled' : 'SniEnabled'
+            certificateId: empty(domain.certificateId) ? null : domain.certificateId
+          }
+        ]
       }
       registries: [
         {
@@ -304,6 +314,7 @@ module deployEnvironmentReader 'modules/environment-reader.bicep' = if (useExist
 
 output containerAppName string = containerApp.name
 output appUrl string = 'https://${containerApp.properties.configuration.ingress.fqdn}'
+output environmentId string = useExistingEnvironment ? existingEnvironmentId : environment!.id
 output registryName string = registry.name
 output registryLoginServer string = registry.properties.loginServer
 output postgresServer string = postgres.properties.fullyQualifiedDomainName

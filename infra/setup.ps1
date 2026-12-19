@@ -17,7 +17,7 @@
 
 .EXAMPLE
   ./infra/setup.ps1
-  ./infra/setup.ps1
+  ./infra/setup.ps1 -CustomDomains netsteam-demo.com, www.netsteam-demo.com
   ./infra/setup.ps1 -EnvironmentName ''   # create a dedicated environment instead
 #>
 [CmdletBinding()]
@@ -34,6 +34,9 @@ param(
   # 0 = scale to zero when idle (cheapest). 1 = always one replica running.
   [ValidateRange(0, 1)]
   [int]$MinReplicas = 0,
+  # Custom domains to add (DNS records must exist first; the script prints them).
+  # Domains already on the app are always kept, so re-runs don't need this.
+  [string[]]$CustomDomains = @(),
   [string]$AppName = 'netsteam',
   [string]$GitHubRepo = 'W-the-V/NetSteam',
   [string]$GitHubEnvironment = 'production'
@@ -121,14 +124,91 @@ if ($EnvironmentName) {
 # Bicep sets the container image; reuse whatever GitHub Actions last deployed so
 # re-running this script doesn't roll the app back to the placeholder.
 $containerAppName = "$AppName-app"
-$currentImage = az resource show --resource-group $ResourceGroup --name $containerAppName `
-  --resource-type Microsoft.App/containerApps `
-  --query 'properties.template.containers[0].image' -o tsv 2>$null
+$existingApp = az resource show --resource-group $ResourceGroup --name $containerAppName `
+  --resource-type Microsoft.App/containerApps -o json 2>$null | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { $existingApp = $null }
 $imageParam = @()
-if ($LASTEXITCODE -eq 0 -and $currentImage) {
+if ($existingApp) {
+  $currentImage = $existingApp.properties.template.containers[0].image
   Write-Host "Keeping current image: $currentImage"
   $imageParam = @("containerImage=$currentImage")
 }
+
+# --- Custom domains -----------------------------------------------------------
+# Keep every domain already on the app (with its certificate), then add the
+# ones passed in -CustomDomains whose DNS records are in place.
+function Test-ApexDomain([string]$name) { return ($name.Split('.').Count -eq 2) }
+
+$domains = [ordered]@{}   # hostname -> certificate resource ID ('' = not bound yet)
+if ($existingApp) {
+  foreach ($d in @($existingApp.properties.configuration.ingress.customDomains)) {
+    if ($d -and $d.name) { $domains[$d.name.ToLower()] = [string]$d.certificateId }
+  }
+}
+$requested = @($CustomDomains | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -and -not $domains.Contains($_) })
+
+if ($requested.Count -gt 0 -and -not $existingApp) {
+  Write-Host 'Custom domains can be added once the app exists. Re-run this script with -CustomDomains after this run.' -ForegroundColor Yellow
+  $requested = @()
+}
+# Managed certificates in the environment (issued or still pending), by hostname
+$certs = $null
+if ($existingApp -and ($requested.Count -gt 0 -or @($domains.Values | Where-Object { -not $_ }).Count -gt 0)) {
+  $certs = az rest --method get --url "https://management.azure.com$($existingApp.properties.managedEnvironmentId)/managedCertificates?api-version=2024-03-01" -o json 2>$null | ConvertFrom-Json
+}
+function Get-ManagedCert([string]$name) {
+  return @($certs.value | Where-Object { $_.properties.subjectName -eq $name }) | Select-Object -First 1
+}
+$pendingCerts = @()
+foreach ($name in @($domains.Keys)) {
+  if ($domains[$name]) { continue }
+  $cert = Get-ManagedCert $name
+  if ($cert -and $cert.properties.provisioningState -eq 'Succeeded') {
+    $domains[$name] = [string]$cert.id   # issued since last run: bind it now
+  } elseif ($cert) {
+    $pendingCerts += $name               # still being issued: leave it alone
+  }
+}
+
+if ($requested.Count -gt 0) {
+  $verificationId = $existingApp.properties.customDomainVerificationId
+  $appFqdn = $existingApp.properties.configuration.ingress.fqdn
+  $envId = $existingApp.properties.managedEnvironmentId
+  $staticIp = az resource show --ids $envId --query properties.staticIp -o tsv
+
+  foreach ($name in $requested) {
+    $apex = Test-ApexDomain $name
+    $txt = @(Resolve-DnsName -Name "asuid.$name" -Type TXT -DnsOnly -ErrorAction SilentlyContinue | ForEach-Object { $_.Strings })
+    if ($apex) {
+      $target = @(Resolve-DnsName -Name $name -Type A -DnsOnly -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+      $routeOk = $target -contains $staticIp
+    } else {
+      $target = @(Resolve-DnsName -Name $name -Type CNAME -DnsOnly -ErrorAction SilentlyContinue | ForEach-Object { $_.NameHost })
+      $routeOk = $target -contains $appFqdn
+    }
+    if (($txt -contains $verificationId) -and $routeOk) {
+      $cert = Get-ManagedCert $name
+      $domains[$name] = if ($cert -and $cert.properties.provisioningState -eq 'Succeeded') { [string]$cert.id } else { '' }
+      if ($cert -and -not $domains[$name]) { $pendingCerts += $name }
+      Write-Host "Adding custom domain $name" -ForegroundColor Cyan
+    } else {
+      $host_ = if ($apex) { '@' } else { $name.Split('.')[0] }
+      Write-Host "Skipping $name - DNS records not found yet. Add these at your registrar, wait for DNS, then re-run:" -ForegroundColor Yellow
+      if ($apex) { Write-Host "    A      $host_            $staticIp" }
+      else       { Write-Host "    CNAME  $host_            $appFqdn" }
+      Write-Host "    TXT    asuid$(if ($apex) { '' } else { ".$host_" })    $verificationId"
+    }
+  }
+}
+
+$domainList = @($domains.Keys | ForEach-Object { [ordered]@{ name = $_; certificateId = $domains[$_] } })
+$domainParamsFile = Join-Path ([IO.Path]::GetTempPath()) "netsteam-domains-$PID.json"
+$domainParamsJson = ConvertTo-Json -Depth 6 -InputObject ([ordered]@{
+  '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+  contentVersion = '1.0.0.0'
+  parameters     = [ordered]@{ customDomains = [ordered]@{ value = $domainList } }
+})
+[IO.File]::WriteAllText($domainParamsFile, $domainParamsJson)
 
 # --- Deploy infrastructure ----------------------------------------------------
 Write-Host 'Deploying infrastructure (PostgreSQL takes ~5-10 minutes)...' -ForegroundColor Cyan
@@ -139,8 +219,40 @@ $deployment = az deployment group create `
   --parameters appName=$AppName location=$Location minReplicas=$MinReplicas githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
                postgresAdminPassword=$($secrets.postgresAdminPassword) `
                jwtSecret=$($secrets.jwtSecret) $imageParam $envParams `
+  --parameters "@$domainParamsFile" `
   --query properties.outputs -o json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $deployment) { throw 'Bicep deployment failed (see errors above).' }
+$deployExit = $LASTEXITCODE
+Remove-Item $domainParamsFile -ErrorAction SilentlyContinue
+if ($deployExit -ne 0 -or -not $deployment) { throw 'Bicep deployment failed (see errors above).' }
+
+# --- Issue free managed certificates for domains that don't have one ----------
+foreach ($name in $pendingCerts) {
+  Write-Host "Certificate for $name is still being issued. Re-run this script later to bind it." -ForegroundColor Yellow
+}
+$unbound = @($domains.Keys | Where-Object { -not $domains[$_] -and $pendingCerts -notcontains $_ })
+if ($unbound.Count -gt 0) {
+  az extension show --name containerapp -o none 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'Installing the Azure CLI containerapp extension...'
+    az extension add --name containerapp --only-show-errors
+  }
+  foreach ($name in $unbound) {
+    $method = if (Test-ApexDomain $name) { 'HTTP' } else { 'CNAME' }
+    Write-Host "Issuing managed certificate for $name ($method validation, can take ~20 min)..." -ForegroundColor Cyan
+    az containerapp hostname bind --resource-group $ResourceGroup --name $containerAppName `
+      --hostname $name --environment $deployment.environmentId.value --validation-method $method -o none
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "Certificate for $name not issued yet. Re-run this script later to retry." -ForegroundColor Yellow
+    }
+  }
+}
+
+# Public URL: first custom domain with a certificate, else the default hostname.
+$appUrl = $deployment.appUrl.value
+$boundDomain = az resource show --resource-group $ResourceGroup --name $containerAppName `
+  --resource-type Microsoft.App/containerApps `
+  --query "properties.configuration.ingress.customDomains[?bindingType=='SniEnabled'].name | [0]" -o tsv 2>$null
+if ($boundDomain) { $appUrl = "https://$boundDomain" }
 
 $values = [ordered]@{
   AZURE_CLIENT_ID       = $deployment.deployClientId.value
@@ -152,7 +264,7 @@ $variables = [ordered]@{
   AZURE_CONTAINERAPP_NAME   = $deployment.containerAppName.value
   AZURE_ACR_NAME            = $deployment.registryName.value
   AZURE_ACR_LOGIN_SERVER    = $deployment.registryLoginServer.value
-  AZURE_APP_URL             = $deployment.appUrl.value
+  AZURE_APP_URL             = $appUrl
 }
 
 # --- GitHub configuration -----------------------------------------------------
@@ -188,7 +300,7 @@ if ($ghReady) {
 
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
-Write-Host "  App URL:     $($deployment.appUrl.value)"
+Write-Host "  App URL:     $appUrl"
 Write-Host "  Registry:    $($deployment.registryLoginServer.value)"
 Write-Host "  PostgreSQL:  $($deployment.postgresServer.value)"
 Write-Host '  Push to main (or run the "Deploy to Azure" workflow) to deploy the app.'

@@ -66,7 +66,7 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-EnvironmentResourceGroup bullseye-demo -EnvironmentName bullseye-env -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`
+Options: `-CustomDomains <domain>, <domain>` (see [Custom domain](#custom-domain)), `-EnvironmentResourceGroup bullseye-demo -EnvironmentName bullseye-env -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`
 (and `-Location eastus2`, used only with `-EnvironmentName ''`).
 
 The script:
@@ -87,6 +87,30 @@ The script:
 Then push to `main`, or run **Actions → Deploy to Azure → Run workflow**.
 
 Re-running the script is safe. It keeps the secrets and the image currently deployed.
+
+## Custom domain
+
+The setup script adds custom domains and issues free managed TLS certificates:
+
+```powershell
+./infra/setup.ps1 -CustomDomains netsteam-demo.com, www.netsteam-demo.com
+```
+
+1. If a domain's DNS records aren't in place yet, the script skips that domain and prints
+   the records to add at your registrar:
+   - root domain: `A @ → <environment IP>` and `TXT asuid → <verification ID>`
+   - subdomain (`www`): `CNAME www → <app hostname>` and `TXT asuid.www → <verification ID>`
+
+   If your DNS is on Cloudflare, set the records to **DNS only** (grey cloud).
+2. Once DNS resolves, it adds the domain and requests a certificate (HTTP validation for
+   the root domain, CNAME for subdomains). Issuing a certificate can take ~20 minutes. If
+   it is still pending, re-run the script later to bind it.
+3. Domains already on the app, with their certificates, are kept on every re-run, so later
+   runs don't need `-CustomDomains`. To remove a domain:
+   `az containerapp hostname delete -g netsteam-rg -n netsteam-app --hostname <domain>`.
+
+When a domain has a certificate, the script uses it for `AZURE_APP_URL`. Without the GitHub
+CLI, update that variable in GitHub by hand.
 
 ## Day-to-day
 
