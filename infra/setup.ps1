@@ -20,7 +20,7 @@
 [CmdletBinding()]
 param(
   [string]$ResourceGroup = 'netsteam-rg',
-  [string]$Location = 'eastus2',
+  [string]$Location = 'centralus',
   [string]$AppName = 'netsteam',
   [string]$GitHubRepo = 'W-the-V/NetSteam',
   [string]$GitHubEnvironment = 'production'
@@ -77,9 +77,16 @@ foreach ($ns in 'Microsoft.Web', 'Microsoft.DBforPostgreSQL', 'Microsoft.Managed
   az provider register --namespace $ns --only-show-errors | Out-Null
 }
 
-Write-Host "Creating resource group $ResourceGroup in $Location..." -ForegroundColor Cyan
-az group create --name $ResourceGroup --location $Location -o none
-if ($LASTEXITCODE -ne 0) { throw 'Could not create the resource group.' }
+# A resource group's own region is only metadata; resources go to $Location
+# (passed to Bicep below), so an existing group in another region is reused.
+$groupExists = az group exists --name $ResourceGroup
+if ($groupExists -eq 'true') {
+  Write-Host "Using existing resource group $ResourceGroup" -ForegroundColor Cyan
+} else {
+  Write-Host "Creating resource group $ResourceGroup in $Location..." -ForegroundColor Cyan
+  az group create --name $ResourceGroup --location $Location -o none
+  if ($LASTEXITCODE -ne 0) { throw 'Could not create the resource group.' }
+}
 
 # --- Deploy infrastructure ----------------------------------------------------
 Write-Host 'Deploying infrastructure (PostgreSQL takes ~5-10 minutes)...' -ForegroundColor Cyan
@@ -87,7 +94,7 @@ $deployment = az deployment group create `
   --resource-group $ResourceGroup `
   --name "netsteam-$(Get-Date -Format yyyyMMddHHmmss)" `
   --template-file (Join-Path $infraDir 'main.bicep') `
-  --parameters appName=$AppName githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
+  --parameters appName=$AppName location=$Location githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
                postgresAdminPassword=$($secrets.postgresAdminPassword) `
                jwtSecret=$($secrets.jwtSecret) `
   --query properties.outputs -o json | ConvertFrom-Json
