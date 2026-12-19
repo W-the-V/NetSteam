@@ -22,7 +22,7 @@
 [CmdletBinding()]
 param(
   [string]$ResourceGroup = 'netsteam-rg',
-  [string]$Location = 'centralus',
+  [string]$Location = 'eastus2',
   # 0 = scale to zero when idle (cheapest). 1 = always one replica running.
   [ValidateRange(0, 1)]
   [int]$MinReplicas = 0,

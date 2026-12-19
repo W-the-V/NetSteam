@@ -50,7 +50,7 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-Location centralus -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`.
+Options: `-Location eastus2 -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`.
 
 The script:
 1. Deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min). On the first run, the
