@@ -5,7 +5,9 @@
 
 .DESCRIPTION
   1. Creates (or reuses) a resource group.
-  2. Deploys infra/main.bicep: App Service, PostgreSQL, GitHub OIDC identity.
+  2. Deploys infra/main.bicep: Container Apps, container registry, PostgreSQL,
+     GitHub OIDC identity. The first run starts a placeholder container; the
+     GitHub Actions deploy replaces it with the NetSteam image.
   3. Saves the values GitHub Actions needs as repository secrets/variables
      (uses the GitHub CLI if installed and logged in, otherwise prints them).
 
@@ -21,9 +23,9 @@
 param(
   [string]$ResourceGroup = 'netsteam-rg',
   [string]$Location = 'centralus',
-  # F1 = Free (sleeps when idle). B1 = Basic, always on, needs App Service quota.
-  [ValidateSet('F1', 'B1', 'B2', 'B3', 'S1', 'P0v3', 'P1v3')]
-  [string]$AppServiceSku = 'F1',
+  # 0 = scale to zero when idle (cheapest). 1 = always one replica running.
+  [ValidateRange(0, 1)]
+  [int]$MinReplicas = 0,
   [string]$AppName = 'netsteam',
   [string]$GitHubRepo = 'W-the-V/NetSteam',
   [string]$GitHubEnvironment = 'production'
@@ -76,7 +78,7 @@ if (Test-Path $secretsFile) {
 }
 
 # --- Resource providers & group -----------------------------------------------
-foreach ($ns in 'Microsoft.Web', 'Microsoft.DBforPostgreSQL', 'Microsoft.ManagedIdentity') {
+foreach ($ns in 'Microsoft.App', 'Microsoft.ContainerRegistry', 'Microsoft.OperationalInsights', 'Microsoft.DBforPostgreSQL', 'Microsoft.ManagedIdentity') {
   az provider register --namespace $ns --only-show-errors | Out-Null
 }
 
@@ -91,15 +93,28 @@ if ($groupExists -eq 'true') {
   if ($LASTEXITCODE -ne 0) { throw 'Could not create the resource group.' }
 }
 
+# --- Keep the running image on re-runs ---------------------------------------
+# Bicep sets the container image; reuse whatever GitHub Actions last deployed so
+# re-running this script doesn't roll the app back to the placeholder.
+$containerAppName = "$AppName-app"
+$currentImage = az resource show --resource-group $ResourceGroup --name $containerAppName `
+  --resource-type Microsoft.App/containerApps `
+  --query 'properties.template.containers[0].image' -o tsv 2>$null
+$imageParam = @()
+if ($LASTEXITCODE -eq 0 -and $currentImage) {
+  Write-Host "Keeping current image: $currentImage"
+  $imageParam = @("containerImage=$currentImage")
+}
+
 # --- Deploy infrastructure ----------------------------------------------------
 Write-Host 'Deploying infrastructure (PostgreSQL takes ~5-10 minutes)...' -ForegroundColor Cyan
 $deployment = az deployment group create `
   --resource-group $ResourceGroup `
   --name "netsteam-$(Get-Date -Format yyyyMMddHHmmss)" `
   --template-file (Join-Path $infraDir 'main.bicep') `
-  --parameters appName=$AppName location=$Location appServiceSku=$AppServiceSku githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
+  --parameters appName=$AppName location=$Location minReplicas=$MinReplicas githubRepo=$GitHubRepo githubEnvironment=$GitHubEnvironment `
                postgresAdminPassword=$($secrets.postgresAdminPassword) `
-               jwtSecret=$($secrets.jwtSecret) `
+               jwtSecret=$($secrets.jwtSecret) $imageParam `
   --query properties.outputs -o json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $deployment) { throw 'Bicep deployment failed (see errors above).' }
 
@@ -109,8 +124,11 @@ $values = [ordered]@{
   AZURE_SUBSCRIPTION_ID = $deployment.subscriptionId.value
 }
 $variables = [ordered]@{
-  AZURE_WEBAPP_NAME    = $deployment.webAppName.value
-  AZURE_RESOURCE_GROUP = $ResourceGroup
+  AZURE_RESOURCE_GROUP      = $ResourceGroup
+  AZURE_CONTAINERAPP_NAME   = $deployment.containerAppName.value
+  AZURE_ACR_NAME            = $deployment.registryName.value
+  AZURE_ACR_LOGIN_SERVER    = $deployment.registryLoginServer.value
+  AZURE_APP_URL             = $deployment.appUrl.value
 }
 
 # --- GitHub configuration -----------------------------------------------------
@@ -146,6 +164,7 @@ if ($ghReady) {
 
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
-Write-Host "  App URL:     $($deployment.webAppUrl.value)"
+Write-Host "  App URL:     $($deployment.appUrl.value)"
+Write-Host "  Registry:    $($deployment.registryLoginServer.value)"
 Write-Host "  PostgreSQL:  $($deployment.postgresServer.value)"
-Write-Host '  Push to main (or run the "CI/CD - Azure" workflow) to deploy.'
+Write-Host '  Push to main (or run the "Deploy to Azure" workflow) to deploy the app.'

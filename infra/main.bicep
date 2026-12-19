@@ -1,8 +1,10 @@
-// NetSteam on Azure
-//   - App Service plan (Linux) + Web App running Node 24 LTS
+// NetSteam on Azure Container Apps
+//   - Azure Container Registry (Basic) holding the app image
+//   - Container Apps environment (Consumption) + Log Analytics for logs
+//   - Container App running the image; scales to zero when idle
 //   - Azure Database for PostgreSQL Flexible Server (+ "netsteam" database)
-//   - User-assigned managed identity that GitHub Actions logs in as (OIDC),
-//     with rights to deploy to the Web App only.
+//   - Managed identities: one the app uses to pull from the registry, and one
+//     GitHub Actions logs in as (OIDC) to push images and roll out revisions.
 //
 // Deploy with infra/setup.ps1 (it generates the secrets for you).
 
@@ -20,11 +22,13 @@ param githubRepo string = 'W-the-V/NetSteam'
 @description('GitHub Actions environment name the deploy job uses.')
 param githubEnvironment string = 'production'
 
-@description('App Service plan SKU. F1 = Free (app sleeps when idle, 60 CPU-min/day); B1 = Basic (~$13/mo, Always On).')
-param appServiceSku string = 'F1'
+@description('Container image to run. Leave the default on first setup; GitHub Actions replaces it with the real app image. setup.ps1 passes the current image on re-runs.')
+param containerImage string = 'mcr.microsoft.com/k8se/quickstart:latest'
 
-// Free and Shared tiers don't support Always On.
-var alwaysOn = !contains(['F1', 'D1'], toUpper(appServiceSku))
+@description('Minimum replicas. 0 = scale to zero when idle (cheapest; first request after idle takes a few seconds).')
+@minValue(0)
+@maxValue(1)
+param minReplicas int = 0
 
 @description('PostgreSQL administrator login name.')
 param postgresAdminLogin string = 'netsteamadmin'
@@ -40,11 +44,24 @@ param jwtSecret string
 @description('JWT lifetime in seconds.')
 param jwtExpiresIn string = '604800'
 
-// Short unique suffix so global names (web app, postgres) don't collide.
+// Short unique suffix so globally named resources don't collide.
 var suffix = take(uniqueString(resourceGroup().id), 6)
-var webAppName = '${appName}-${suffix}'
+var registryName = '${replace(appName, '-', '')}${suffix}'
 var postgresName = '${appName}-pg-${suffix}'
+var containerAppName = '${appName}-app'
 var databaseName = 'netsteam'
+
+// The placeholder image listens on port 80; the NetSteam image listens on 8080.
+var isPlaceholderImage = startsWith(containerImage, 'mcr.microsoft.com/k8se/quickstart')
+var targetPort = isPlaceholderImage ? 80 : 8080
+
+// Built-in role definition IDs
+var roles = {
+  acrPull: '7f951dda-4ed3-4680-a7ca-43fe172d538d'
+  acrPush: '8311e382-0749-4cb8-b61a-304f252e45ec'
+  contributor: 'b24988ac-6180-42a0-ab88-20f7382dd24c'
+  reader: 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+}
 
 // ---------------------------------------------------------------- PostgreSQL
 
@@ -84,7 +101,7 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
   }
 }
 
-// Lets Azure services (the Web App) reach the server. TLS is still required.
+// Lets Azure services (the Container App) reach the server. TLS is still required.
 resource allowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
   parent: postgres
   name: 'AllowAllAzureServicesAndResourcesWithinAzureIps'
@@ -94,69 +111,123 @@ resource allowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@202
   }
 }
 
-// ---------------------------------------------------------------- App Service
+var databaseUrl = 'postgres://${uriComponent(postgresAdminLogin)}:${uriComponent(postgresAdminPassword)}@${postgres.properties.fullyQualifiedDomainName}:5432/${databaseName}'
 
-resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
-  name: '${appName}-plan'
+// ---------------------------------------------------------------- Registry
+
+resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
+  name: registryName
   location: location
-  kind: 'linux'
   sku: {
-    name: appServiceSku
+    name: 'Basic'
   }
   properties: {
-    reserved: true // Linux
+    adminUserEnabled: false
   }
 }
 
-var databaseUrl = 'postgres://${uriComponent(postgresAdminLogin)}:${uriComponent(postgresAdminPassword)}@${postgres.properties.fullyQualifiedDomainName}:5432/${databaseName}'
-
-resource webApp 'Microsoft.Web/sites@2023-12-01' = {
-  name: webAppName
+resource pullIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${appName}-acr-pull'
   location: location
-  kind: 'app,linux'
+}
+
+resource pullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, pullIdentity.id, roles.acrPull)
+  scope: registry
   properties: {
-    serverFarmId: plan.id
-    httpsOnly: true
-    siteConfig: {
-      linuxFxVersion: 'NODE|24-lts'
-      // Runs migrations + seeders (both tracked, so safe on every start), then the server.
-      appCommandLine: 'npm run start:azure'
-      alwaysOn: alwaysOn
-      ftpsState: 'Disabled'
-      minTlsVersion: '1.2'
-      http20Enabled: true
-      appSettings: [
-        { name: 'NODE_ENV', value: 'production' }
-        { name: 'DATABASE_URL', value: databaseUrl }
-        { name: 'JWT_SECRET', value: jwtSecret }
-        { name: 'JWT_EXPIRES_IN', value: jwtExpiresIn }
-        // The package from CI already contains node_modules and the React build.
-        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' }
-        { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.acrPull)
+    principalId: pullIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------------------------------------------------------------- Container Apps
+
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: '${appName}-logs'
+  location: location
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+  }
+}
+
+resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: '${appName}-env'
+  location: location
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logs.properties.customerId
+        sharedKey: logs.listKeys().primarySharedKey
+      }
+    }
+  }
+}
+
+resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: containerAppName
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${pullIdentity.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: environment.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: targetPort
+        transport: 'auto'
+        allowInsecure: false
+      }
+      registries: [
+        {
+          server: registry.properties.loginServer
+          identity: pullIdentity.id
+        }
       ]
+      secrets: [
+        { name: 'database-url', value: databaseUrl }
+        { name: 'jwt-secret', value: jwtSecret }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          // The deploy workflow updates this container by name.
+          name: 'web'
+          image: containerImage
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            { name: 'NODE_ENV', value: 'production' }
+            { name: 'PORT', value: '8080' }
+            { name: 'DATABASE_URL', secretRef: 'database-url' }
+            { name: 'JWT_SECRET', secretRef: 'jwt-secret' }
+            { name: 'JWT_EXPIRES_IN', value: jwtExpiresIn }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: 1
+      }
     }
   }
   dependsOn: [
+    pullRole
     database
     allowAzure
   ]
-}
-
-// Deploys go through Entra ID (OIDC), so turn off password-based publishing.
-resource scmBasicAuth 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2023-12-01' = {
-  parent: webApp
-  name: 'scm'
-  properties: {
-    allow: false
-  }
-}
-
-resource ftpBasicAuth 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2023-12-01' = {
-  parent: webApp
-  name: 'ftp'
-  properties: {
-    allow: false
-  }
 }
 
 // ---------------------------------------------------------------- GitHub OIDC identity
@@ -178,14 +249,33 @@ resource githubFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/fede
   }
 }
 
-// Built-in "Website Contributor" role, scoped to this Web App only.
-var websiteContributorRoleId = 'de139f84-1756-47ae-9be6-808fbbe84772'
-
-resource deployRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(webApp.id, deployIdentity.id, websiteContributorRoleId)
-  scope: webApp
+// Push images to the registry
+resource deployPushRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, deployIdentity.id, roles.acrPush)
+  scope: registry
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', websiteContributorRoleId)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.acrPush)
+    principalId: deployIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Roll out new revisions of this Container App only
+resource deployAppRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerApp.id, deployIdentity.id, roles.contributor)
+  scope: containerApp
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.contributor)
+    principalId: deployIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Read-only view of the resource group (the CLI looks up the environment)
+resource deployReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(resourceGroup().id, deployIdentity.id, roles.reader)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.reader)
     principalId: deployIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -193,8 +283,10 @@ resource deployRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // ---------------------------------------------------------------- Outputs
 
-output webAppName string = webApp.name
-output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
+output containerAppName string = containerApp.name
+output appUrl string = 'https://${containerApp.properties.configuration.ingress.fqdn}'
+output registryName string = registry.name
+output registryLoginServer string = registry.properties.loginServer
 output postgresServer string = postgres.properties.fullyQualifiedDomainName
 output deployClientId string = deployIdentity.properties.clientId
 output tenantId string = subscription().tenantId

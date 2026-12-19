@@ -17,7 +17,13 @@ db.sequelize
     console.log('Database connection success! Sequelize is ready to use...');
 
     // Start listening for connections
-    app.listen(port, () => console.log(`Listening on port ${port}...`));
+    const server = app.listen(port, () => console.log(`Listening on port ${port}...`));
+
+    // Containers are stopped with SIGTERM: finish open requests, then exit.
+    process.on('SIGTERM', () => {
+      console.log('SIGTERM received, shutting down...');
+      server.close(() => db.sequelize.close().finally(() => process.exit(0)));
+    });
   })
   .catch((err) => {
     console.error('Database connection failure.');

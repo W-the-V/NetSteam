@@ -1,15 +1,16 @@
-# CD for NetSteam -> Azure App Service
+# CD for NetSteam -> Azure Container Apps
 #
 # Runs after the "CI" workflow (ci.yml: lint, tests, audit) succeeds on a push
 # to main, or manually from the Actions tab. It:
-#   1. builds the Vite frontend and installs backend production deps (Node 24),
-#   2. packages both into deploy.zip,
-#   3. boots that exact package against Postgres (migrate, seed, HTTP checks),
-#   4. deploys it to Azure App Service, logging in with OIDC (no passwords).
+#   1. builds the Docker image (Vite frontend + Express backend, Node 24),
+#   2. boots that image against Postgres (migrate, seed, HTTP checks),
+#   3. pushes it to Azure Container Registry, logging in with OIDC,
+#   4. rolls the Container App onto the new image and checks the live site.
 #
-# One-time setup (see infra/README.md):
+# One-time setup (infra/setup.ps1, see infra/README.md) creates:
 #   secrets:   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
-#   variables: AZURE_WEBAPP_NAME, AZURE_RESOURCE_GROUP
+#   variables: AZURE_RESOURCE_GROUP, AZURE_CONTAINERAPP_NAME, AZURE_ACR_NAME,
+#              AZURE_ACR_LOGIN_SERVER, AZURE_APP_URL
 
 name: Deploy to Azure
 
@@ -27,19 +28,22 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # Must match linuxFxVersion in infra/main.bicep (NODE|24-lts).
-  NODE_VERSION: "24"
-
 jobs:
-  package:
-    name: Build & smoke-test package
+  deploy:
+    name: Build, test & deploy
     # Only after a successful CI run for a push to main (not PRs).
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    # The Azure federated credential trusts exactly this environment.
+    environment:
+      name: production
+      url: ${{ vars.AZURE_APP_URL }}
+    permissions:
+      id-token: write # OIDC login to Azure
+      contents: read
 
     services:
       postgres:
@@ -56,50 +60,29 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    env:
+      # Deploy exactly the commit CI tested.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
     steps:
       - uses: actions/checkout@v4
         with:
-          # Deploy exactly the commit CI tested.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.SHA }}
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            backend/package-lock.json
-
-      - name: Build frontend
+      - name: Build image
         run: |
-          npm ci --prefix frontend --no-audit --no-fund
-          npm run build --prefix frontend
+          IMAGE="${{ vars.AZURE_ACR_LOGIN_SERVER }}/netsteam:${SHA}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker build -t "$IMAGE" .
 
-      - name: Install backend production dependencies
-        run: npm ci --prefix backend --omit=dev --no-audit --no-fund
-
-      - name: Assemble deployment package
+      - name: Smoke-test image against Postgres
         run: |
-          mkdir -p deploy/frontend
-          cp package.json deploy/
-          cp -r backend deploy/backend
-          rm -rf deploy/backend/test
-          cp -r frontend/dist deploy/frontend/dist
-          (cd deploy && zip -qr ../deploy.zip .)
-          ls -lh deploy.zip
-
-      - name: Boot packaged app against Postgres
-        working-directory: deploy
-        env:
-          NODE_ENV: production
-          PORT: "8080"
-          DATABASE_URL: postgres://netsteam:netsteam@localhost:5432/netsteam_smoke
-          DB_SSL: "false"
-          CSP_UPGRADE_INSECURE: "false"
-          JWT_SECRET: smoke-test-only-secret
-        run: |
-          # Same command App Service runs: migrate, seed, start.
-          npm run start:azure > ../server.log 2>&1 &
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://netsteam:netsteam@localhost:5432/netsteam_smoke \
+            -e DB_SSL=false \
+            -e CSP_UPGRADE_INSECURE=false \
+            -e JWT_SECRET=smoke-test-only-secret \
+            "$IMAGE"
           for i in $(seq 1 30); do
             curl -sf http://localhost:8080/ > /dev/null && break
             sleep 2
@@ -112,32 +95,9 @@ jobs:
           curl -sf http://localhost:8080/profile/1 | grep -q '<div id="root">'
           echo "Smoke test passed"
 
-      - name: Server log
+      - name: Container log
         if: always()
-        run: cat server.log || true
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: netsteam-app
-          path: deploy.zip
-          retention-days: 7
-
-  deploy:
-    name: Deploy to Azure
-    needs: package
-    runs-on: ubuntu-latest
-    # The Azure federated credential trusts exactly this environment.
-    environment:
-      name: production
-      url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
-    permissions:
-      id-token: write # OIDC login to Azure
-      contents: read
-
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: netsteam-app
+        run: docker logs app || true
 
       - name: Azure login (OIDC)
         uses: azure/login@v2
@@ -146,26 +106,33 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Deploy zip to App Service
+      - name: Push image to Azure Container Registry
         run: |
-          az webapp deploy \
-            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
-            --name "${{ vars.AZURE_WEBAPP_NAME }}" \
-            --src-path deploy.zip \
-            --type zip \
-            --restart true \
-            --track-status false
+          az acr login --name "${{ vars.AZURE_ACR_NAME }}"
+          docker push "$IMAGE"
+
+      - name: Roll out new revision
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          RG="${{ vars.AZURE_RESOURCE_GROUP }}"
+          APP="${{ vars.AZURE_CONTAINERAPP_NAME }}"
+          # First deploy replaces the placeholder image, which listens on port 80.
+          PORT=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.targetPort -o tsv)
+          if [ "$PORT" != "8080" ]; then
+            az containerapp ingress update -g "$RG" -n "$APP" --target-port 8080 -o none
+          fi
+          az containerapp update -g "$RG" -n "$APP" --container-name web --image "$IMAGE" -o none
 
       - name: Verify site is up
         run: |
-          url="https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net"
+          url="${{ vars.AZURE_APP_URL }}"
           for i in $(seq 1 30); do
-            if curl -sf "$url/api/home" > /dev/null; then
+            if curl -sf "$url/api/home" | grep -q '"videoObj"'; then
               echo "Deployed: $url"
               exit 0
             fi
             echo "Waiting for $url ... ($i/30)"
             sleep 10
           done
-          echo "Site did not become healthy. Check: az webapp log tail -g ${{ vars.AZURE_RESOURCE_GROUP }} -n ${{ vars.AZURE_WEBAPP_NAME }}"
+          echo "Site did not become healthy. Check: az containerapp logs show -g ${{ vars.AZURE_RESOURCE_GROUP }} -n ${{ vars.AZURE_CONTAINERAPP_NAME }} --tail 100"
           exit 1

@@ -16,7 +16,6 @@
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix backend start",
-    "start:azure": "npm --prefix backend run start:azure",
     "heroku-postbuild": "npm run build",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "npm --prefix backend test",

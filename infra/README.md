@@ -1,13 +1,14 @@
 # Deploying NetSteam to Azure
 
-Pushes to `main` build, test and deploy the app to Azure automatically.
+Pushes to `main` build, test and deploy the app to Azure Container Apps automatically.
 
 ```
 push to main ──► CI (ci.yml) ──success──► Deploy to Azure (azure-deploy.yml)
-                 lint, tests,              • Vite build + backend prod deps (Node 24)
-                 npm audit                 • deploy.zip booted against Postgres 16:
+                 lint, tests,              • docker build (Dockerfile, Node 24)
+                 npm audit                 • image booted against Postgres 16:
                                              migrate, seed, HTTP smoke test
-                                           • az webapp deploy (OIDC, no passwords)
+                                           • push to Azure Container Registry (OIDC)
+                                           • az containerapp update → new revision
                                            • waits for /api/home on the live site
 ```
 
@@ -18,24 +19,28 @@ Pull requests run CI only. You can also start a deploy by hand from
 
 | Resource | Purpose | Approx. cost |
 |---|---|---|
-| App Service plan **F1** Free (Linux). Use `-AppServiceSku B1` for Basic | Hosts the Express server, which also serves the React build. F1 sleeps when idle and allows 60 CPU-min/day; B1 is always on | F1 free, B1 ~$13/mo |
-| Web App `netsteam-xxxxxx`, Node 24 LTS | The app. HTTPS only, FTP/basic-auth publishing off | (in plan) |
+| Container App `netsteam-app` (0.5 vCPU, 1 GiB) | Runs the image: Express serves the API and the React build. Scales to zero when idle | Usually free (monthly free grant) |
+| Container Apps environment + Log Analytics | Hosting environment and container logs | ~$0–2/mo |
+| Container Registry **Basic** | Stores the app images | ~$5/mo |
 | PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
-| User-assigned managed identity | What GitHub Actions logs in as. Can only deploy to this Web App | free |
+| 2 user-assigned managed identities | One lets the app pull images. The other is what GitHub Actions logs in as (push images, update this app only) | free |
 
-On each start, App Service runs `npm run start:azure`, which runs
-`sequelize db:migrate`, then `db:seed:all`, then the server. Migrations and seeders are
-tracked in the database, so each one runs only once, even across restarts.
+Because the app scales to zero, the first request after it has been idle takes
+a few seconds while a container starts. To keep one replica always running
+(costs more), run the setup script with `-MinReplicas 1`.
 
-Configuration (App Service → Environment variables):
-`NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`,
-`SCM_DO_BUILD_DURING_DEPLOYMENT=false`, `WEBSITE_RUN_FROM_PACKAGE=1`.
+When the container starts, it runs `sequelize db:migrate`, then `db:seed:all`, then the
+server. Migrations and seeders are tracked in the database, so each one runs only once.
+
+Configuration (Container App → Containers → Environment variables):
+`NODE_ENV=production`, `PORT=8080`, `DATABASE_URL` and `JWT_SECRET` (stored as
+Container App secrets), `JWT_EXPIRES_IN`.
 
 ## One-time setup
 
 Prerequisites:
 - [Azure CLI](https://aka.ms/installazurecli), and an Azure subscription where you are
-  **Owner** (or Contributor + User Access Administrator). The template assigns a role.
+  **Owner** (or Contributor + User Access Administrator). The template assigns roles.
 - Optional: [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`.
   With it, the script sets the GitHub secrets for you.
 
@@ -45,15 +50,18 @@ Run from the repo root:
 ./infra/setup.ps1
 ```
 
-Options: `-AppServiceSku F1|B1 -ResourceGroup netsteam-rg -Location centralus -AppName netsteam -GitHubRepo W-the-V/NetSteam`.
+Options: `-Location centralus -ResourceGroup netsteam-rg -AppName netsteam -MinReplicas 0 -GitHubRepo W-the-V/NetSteam`.
 
 The script:
-1. Creates the resource group and deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min).
+1. Deploys `infra/main.bicep` (PostgreSQL takes ~5–10 min). On the first run, the
+   Container App starts with a Microsoft placeholder image, because the NetSteam
+   image doesn't exist until the first deploy pushes it.
 2. Generates a DB password and JWT secret and saves them in `infra/.secrets.local.json`.
    The file is git-ignored. Keep it, because re-runs reuse it.
 3. Creates the `production` environment in GitHub and sets:
    - **Secrets:** `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
-   - **Variables:** `AZURE_WEBAPP_NAME`, `AZURE_RESOURCE_GROUP`
+   - **Variables:** `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINERAPP_NAME`, `AZURE_ACR_NAME`,
+     `AZURE_ACR_LOGIN_SERVER`, `AZURE_APP_URL`
 
    Without `gh`, the script prints these values. Add them under
    *Settings → Secrets and variables → Actions*, and create an environment
@@ -61,19 +69,17 @@ The script:
 
 Then push to `main`, or run **Actions → Deploy to Azure → Run workflow**.
 
-### If setup fails with `SubscriptionIsOverQuotaForSku`
-
-New subscriptions can start with an App Service quota of 0. In the portal, open
-[Quotas](https://aka.ms/azure-quota), set the provider to **App Service**, pick your
-region, and request 1 instance of the tier you want (F1 or B1). Then re-run the script.
+Re-running the script is safe. It keeps the secrets and the image currently deployed.
 
 ## Day-to-day
 
 - **Pull requests:** CI only (lint, tests). Nothing is deployed.
-- **Merge or push to `main`:** CI, then package, smoke test and deploy.
+- **Merge or push to `main`:** CI, then image build, smoke test and deploy.
 - **Optional:** under *Settings → Environments → production*, add required reviewers to approve deploys by hand.
-- **Logs:** `az webapp log tail -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
-- **Shell on the server:** `az webapp ssh -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
+- **Logs:** `az containerapp logs show -g netsteam-rg -n netsteam-app --follow`
+- **Shell in the container:** `az containerapp exec -g netsteam-rg -n netsteam-app --command sh`
+- **Run the image locally:** `docker build -t netsteam .` then
+  `docker run -p 8080:8080 -e DATABASE_URL=... -e DB_SSL=false -e CSP_UPGRADE_INSECURE=false -e JWT_SECRET=... netsteam`
 - **Connect to the DB from your PC:** add your IP first:
   `az postgres flexible-server firewall-rule create -g netsteam-rg -n <server> --rule-name me --start-ip-address <ip>`
 - **Tear everything down:** `az group delete -n netsteam-rg`

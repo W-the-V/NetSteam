@@ -6,7 +6,6 @@
   "scripts": {
     "start": "node ./bin/www",
     "dev": "node --watch ./bin/www",
-    "start:azure": "node node_modules/sequelize-cli/lib/sequelize db:migrate && node node_modules/sequelize-cli/lib/sequelize db:seed:all && node ./bin/www",
     "sequelize": "sequelize",
     "db:migrate": "sequelize db:migrate",
     "db:seed": "sequelize db:seed:all",
