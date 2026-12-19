@@ -10,4 +10,6 @@ infra
 images
 frontend/dist
 backend/test
+e2e
+**/coverage
 *.md

@@ -9,7 +9,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 // eslint-plugin-react is not used: it does not support ESLint 10.
 // @eslint-react/eslint-plugin covers its rules (e.g. missing list keys).
 export default [
-  { ignores: ["dist/**", "node_modules/**"] },
+  { ignores: ["dist/**", "node_modules/**", "coverage/**"] },
   js.configs.recommended,
   eslintReact.configs.recommended,
   // Hooks rules come from the official react-hooks plugin below; turn off

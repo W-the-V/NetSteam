@@ -27,5 +27,14 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.js"],
     include: ["src/**/*.test.{js,jsx}"],
     restoreMocks: true,
+    // `npm run test:coverage`. CI fails if coverage drops below these floors
+    // (set a few points under the measured 90% statements / 88% branches).
+    coverage: {
+      provider: "v8",
+      include: ["src/**"],
+      exclude: ["src/test/**", "src/**/*.test.{js,jsx}", "src/main.jsx"],
+      reporter: ["text-summary", "html", "lcov"],
+      thresholds: { statements: 87, branches: 85, functions: 85, lines: 87 },
+    },
   },
 });

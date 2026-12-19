@@ -3,13 +3,16 @@
 Pushes to `main` build, test and deploy the app to Azure Container Apps automatically.
 
 ```
-push to main ──► CI (ci.yml) ──success──► Deploy to Azure (azure-deploy.yml)
-                 lint, tests,              • docker build (Dockerfile, Node 24)
-                 npm audit                 • image booted against Postgres 16:
-                                             migrate, seed, HTTP smoke test
-                                           • push to Azure Container Registry (OIDC)
-                                           • az containerapp update → new revision
-                                           • waits for /api/home on the live site
+push to main ──► CI (ci.yml) ───────────success──► Deploy to Azure (azure-deploy.yml)
+                 • backend: lint, API tests         • docker build (Dockerfile, Node 24)
+                   + coverage floors, audit         • image booted against Postgres 16:
+                 • frontend: unit/a11y tests          migrate, seed, HTTP smoke test
+                   + coverage floors, build,        • push to Azure Container Registry (OIDC)
+                   audit, lint                      • az containerapp update → new revision
+                 • e2e: production image +          • Playwright @smoke tests on the live site
+                   Postgres, Playwright (23 tests)    (read-only); on failure, roll back
+                 • infra: Bicep compiles,             to the previous image
+                   setup script parses
 ```
 
 Pull requests run CI only. You can also start a deploy by hand from

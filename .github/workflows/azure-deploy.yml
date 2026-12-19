@@ -5,7 +5,9 @@
 #   1. builds the Docker image (Vite frontend + Express backend, Node 24),
 #   2. boots that image against Postgres (migrate, seed, HTTP checks),
 #   3. pushes it to Azure Container Registry, logging in with OIDC,
-#   4. rolls the Container App onto the new image and checks the live site.
+#   4. rolls the Container App onto the new image,
+#   5. runs the read-only Playwright @smoke tests against the live site, and
+#      rolls back to the previous image if they fail.
 #
 # One-time setup (infra/setup.ps1, see infra/README.md) creates:
 #   secrets:   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
@@ -83,7 +85,7 @@ jobs:
             -e CSP_UPGRADE_INSECURE=false \
             -e JWT_SECRET=smoke-test-only-secret \
             "$IMAGE"
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -sf http://localhost:8080/ > /dev/null && break
             sleep 2
           done
@@ -116,6 +118,10 @@ jobs:
           az config set extension.use_dynamic_install=yes_without_prompt
           RG="${{ vars.AZURE_RESOURCE_GROUP }}"
           APP="${{ vars.AZURE_CONTAINERAPP_NAME }}"
+          # Remember the running image so a failed smoke test can roll back to it.
+          PREVIOUS=$(az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[0].image" -o tsv)
+          echo "PREVIOUS_IMAGE=$PREVIOUS" >> "$GITHUB_ENV"
+          echo "Previous image: $PREVIOUS"
           # First deploy replaces the placeholder image, which listens on port 80.
           PORT=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.targetPort -o tsv)
           if [ "$PORT" != "8080" ]; then
@@ -123,12 +129,12 @@ jobs:
           fi
           az containerapp update -g "$RG" -n "$APP" --container-name web --image "$IMAGE" -o none
 
-      - name: Verify site is up
+      - name: Wait for the new revision
         run: |
           url="${{ vars.AZURE_APP_URL }}"
           for i in $(seq 1 30); do
             if curl -sf "$url/api/home" | grep -q '"videoObj"'; then
-              echo "Deployed: $url"
+              echo "Responding: $url"
               exit 0
             fi
             echo "Waiting for $url ... ($i/30)"
@@ -136,3 +142,37 @@ jobs:
           done
           echo "Site did not become healthy. Check: az containerapp logs show -g ${{ vars.AZURE_RESOURCE_GROUP }} -n ${{ vars.AZURE_CONTAINERAPP_NAME }} --tail 100"
           exit 1
+
+      # Read-only browser checks against production (no data is written).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci --prefix e2e
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      - name: Smoke-test the live site (Playwright @smoke)
+        id: live_smoke
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: ${{ vars.AZURE_APP_URL }}
+        run: npx playwright test --grep @smoke
+
+      - name: Roll back to the previous image
+        # Not on the first deploy: the placeholder image listens on another port.
+        if: failure() && env.PREVIOUS_IMAGE != '' && env.PREVIOUS_IMAGE != env.IMAGE && !contains(env.PREVIOUS_IMAGE, 'k8se/quickstart')
+        run: |
+          echo "::error::Deploy of $IMAGE failed its checks; rolling back to $PREVIOUS_IMAGE"
+          az containerapp update -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "${{ vars.AZURE_CONTAINERAPP_NAME }}" \
+            --container-name web --image "$PREVIOUS_IMAGE" -o none
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.live_smoke.outcome != 'skipped'
+        with:
+          name: playwright-report-live
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14

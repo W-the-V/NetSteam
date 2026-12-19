@@ -22,5 +22,13 @@ export default defineConfig({
     },
     testTimeout: 20000,
     hookTimeout: 60000,
+    // `npm run test:coverage`. CI fails if coverage drops below these floors
+    // (set a few points under the measured 91% statements / 82% branches).
+    coverage: {
+      provider: "v8",
+      include: ["app.js", "bin/www", "config/**", "routes/**", "utils/**", "db/models/**"],
+      reporter: ["text-summary", "html", "lcov"],
+      thresholds: { statements: 88, branches: 78, functions: 85, lines: 89 },
+    },
   },
 });

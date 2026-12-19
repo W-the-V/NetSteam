@@ -139,6 +139,8 @@ Run these from the repository root.
 | Command | What it does |
 |---------|--------------|
 | `npm test` | Runs the backend and frontend test suites (`npm run test:backend` / `npm run test:frontend` for one). The backend tests need Postgres running; they use a separate `netsteam_test` database that they create and reset themselves. See [BASELINE.md](BASELINE.md) §6. |
+| `npm run test:coverage` | Runs both unit suites with coverage. Fails if coverage drops below the minimums in `backend/vitest.config.mjs` and `frontend/vite.config.js`. HTML reports go to `backend/coverage` and `frontend/coverage`. |
+| `npm run test:e2e` | Runs the Playwright end-to-end tests in [`e2e/`](e2e/README.md) against a running server (default `http://localhost:8080`, set `E2E_BASE_URL` to change it). |
 | `npm run lint` | Runs ESLint on the frontend. The existing code has known issues; see [BASELINE.md](BASELINE.md). |
 | `npm run build` | Builds the frontend for production into `frontend/dist`. |
 | `npm start` | Starts the backend without file watching. With `NODE_ENV=production`, it also serves `frontend/dist`. |

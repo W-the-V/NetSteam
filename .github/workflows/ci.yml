@@ -1,9 +1,24 @@
 name: CI
 
+# Runs on every pull request and every push to main. A green run on main is
+# what triggers "Deploy to Azure" (azure-deploy.yml), so every job here gates
+# production:
+#   backend   - lint, API tests against Postgres with coverage floors, audit
+#   frontend  - unit/component/accessibility tests with coverage floors, build, audit, lint
+#   e2e       - the production Docker image + seeded Postgres, driven by Playwright
+#   infra     - Bicep template compiles, setup script parses
+
 on:
   push:
     branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   backend:
@@ -38,8 +53,15 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend
       - run: npm run lint --prefix backend
-      - run: npm test --prefix backend
+      # Fails if coverage drops below the floors in backend/vitest.config.mjs.
+      - run: npm run test:coverage --prefix backend
       - run: npm audit --prefix backend --audit-level=high
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-backend
+          path: backend/coverage
+          retention-days: 14
 
   frontend:
     name: Frontend tests and build
@@ -52,8 +74,100 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --prefix frontend
-      - run: npm test --prefix frontend
+      # Fails if coverage drops below the floors in frontend/vite.config.js.
+      - run: npm run test:coverage --prefix frontend
       - run: npm run build --prefix frontend
       - run: npm audit --prefix frontend --audit-level=high
       # Includes the jsx-a11y rules; Phase 6 brought the count to 0.
       - run: npm run lint --prefix frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-frontend
+          path: frontend/coverage
+          retention-days: 14
+
+  e2e:
+    name: End-to-end tests (production image)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: netsteam
+          POSTGRES_PASSWORD: netsteam
+          POSTGRES_DB: netsteam_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netsteam"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production image
+        run: docker build -t netsteam:ci .
+
+      - name: Start app (migrates and seeds on boot)
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://netsteam:netsteam@localhost:5432/netsteam_e2e \
+            -e DB_SSL=false \
+            -e CSP_UPGRADE_INSECURE=false \
+            -e JWT_SECRET=e2e-only-secret \
+            -e SIGNUP_RATE_LIMIT=1000 \
+            -e LOGIN_RATE_LIMIT=1000 \
+            netsteam:ci
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:8080/api/home > /dev/null && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci --prefix e2e
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: npx playwright test
+
+      - name: App container log
+        if: failure()
+        run: docker logs app
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  infra:
+    name: Infrastructure checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Bicep template
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+      - name: Parse setup script
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/infra/setup.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
