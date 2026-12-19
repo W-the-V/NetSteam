@@ -3,20 +3,23 @@
 Pushes to `main` build, test and deploy the app to Azure automatically.
 
 ```
-GitHub push ──► Build & test (GitHub Actions) ──► Deploy (OIDC, no passwords)
-                 • React build (Node 16)            • az webapp deploy deploy.zip
-                 • backend deps (Node 22)           • waits for /api/home
-                 • deploy.zip booted against
-                   Postgres 16: migrate, seed,
-                   HTTP smoke test
+push to main ──► CI (ci.yml) ──success──► Deploy to Azure (azure-deploy.yml)
+                 lint, tests,              • Vite build + backend prod deps (Node 24)
+                 npm audit                 • deploy.zip booted against Postgres 16:
+                                             migrate, seed, HTTP smoke test
+                                           • az webapp deploy (OIDC, no passwords)
+                                           • waits for /api/home on the live site
 ```
+
+Pull requests run CI only. You can also start a deploy by hand from
+**Actions → Deploy to Azure → Run workflow**.
 
 ## What runs in Azure
 
 | Resource | Purpose | Approx. cost |
 |---|---|---|
 | App Service plan **B1** (Linux) | Hosts the Express server, which also serves the React build | ~$13/mo |
-| Web App `netsteam-xxxxxx`, Node 22 LTS | The app. HTTPS only, FTP/basic-auth publishing off | (in plan) |
+| Web App `netsteam-xxxxxx`, Node 24 LTS | The app. HTTPS only, FTP/basic-auth publishing off | (in plan) |
 | PostgreSQL Flexible Server **B1ms**, PG 16, 32 GB | Database `netsteam`, TLS required | ~$15/mo |
 | User-assigned managed identity | What GitHub Actions logs in as. Can only deploy to this Web App | free |
 
@@ -56,12 +59,12 @@ The script:
    *Settings → Secrets and variables → Actions*, and create an environment
    named `production` under *Settings → Environments*.
 
-Then push to `main`, or run **Actions → CI/CD - Azure → Run workflow**.
+Then push to `main`, or run **Actions → Deploy to Azure → Run workflow**.
 
 ## Day-to-day
 
-- **Pull requests:** build and smoke test only. Nothing is deployed.
-- **Merge or push to `main`:** build, smoke test, then deploy.
+- **Pull requests:** CI only (lint, tests). Nothing is deployed.
+- **Merge or push to `main`:** CI, then package, smoke test and deploy.
 - **Optional:** under *Settings → Environments → production*, add required reviewers to approve deploys by hand.
 - **Logs:** `az webapp log tail -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
 - **Shell on the server:** `az webapp ssh -g netsteam-rg -n <AZURE_WEBAPP_NAME>`
@@ -71,7 +74,4 @@ Then push to `main`, or run **Actions → CI/CD - Azure → Run workflow**.
 
 ## Local development
 
-Unchanged: `backend/.env` with `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_HOST`,
-`JWT_SECRET`, `JWT_EXPIRES_IN`. Then `npm start` in `backend/` and in `frontend/`.
-Note that `react-scripts` 4 needs **Node 16** to build. On newer Node it fails
-with an OpenSSL/postcss error.
+Unchanged. See the main [README](../README.md#running-locally).

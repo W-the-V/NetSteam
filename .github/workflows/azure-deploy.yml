@@ -1,39 +1,44 @@
-# CI/CD for NetSteam -> Azure App Service
+# CD for NetSteam -> Azure App Service
 #
-#  - Every push / PR to main: build the React frontend, install the backend,
-#    package both into deploy.zip, then boot that exact package against a real
-#    Postgres (migrations + seeds + HTTP smoke test).
-#  - Push to main (or manual run): deploy deploy.zip to Azure App Service.
+# Runs after the "CI" workflow (ci.yml: lint, tests, audit) succeeds on a push
+# to main, or manually from the Actions tab. It:
+#   1. builds the Vite frontend and installs backend production deps (Node 24),
+#   2. packages both into deploy.zip,
+#   3. boots that exact package against Postgres (migrate, seed, HTTP checks),
+#   4. deploys it to Azure App Service, logging in with OIDC (no passwords).
 #
 # One-time setup (see infra/README.md):
 #   secrets:   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
 #   variables: AZURE_WEBAPP_NAME, AZURE_RESOURCE_GROUP
 
-name: CI/CD - Azure
+name: Deploy to Azure
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: azure-deploy
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  # react-scripts 4 does not build on Node 17+, so the frontend builds on 16.
-  FRONTEND_NODE_VERSION: "16"
-  # Must match linuxFxVersion in infra/main.bicep (NODE|22-lts).
-  BACKEND_NODE_VERSION: "22"
+  # Must match linuxFxVersion in infra/main.bicep (NODE|24-lts).
+  NODE_VERSION: "24"
 
 jobs:
-  build:
-    name: Build & test
+  package:
+    name: Build & smoke-test package
+    # Only after a successful CI run for a push to main (not PRs).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
 
     services:
@@ -42,7 +47,7 @@ jobs:
         env:
           POSTGRES_USER: netsteam
           POSTGRES_PASSWORD: netsteam
-          POSTGRES_DB: netsteam_ci
+          POSTGRES_DB: netsteam_smoke
         ports:
           - 5432:5432
         options: >-
@@ -53,55 +58,47 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      # ---------- Frontend ----------
-      - name: Set up Node ${{ env.FRONTEND_NODE_VERSION }} (frontend)
-        uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.FRONTEND_NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          # Deploy exactly the commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Install frontend dependencies
-        run: npm ci --prefix frontend --no-audit --no-fund
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
 
       - name: Build frontend
-        # CI=false: CRA would otherwise fail the build on lint warnings.
-        run: CI=false npm run build --prefix frontend
-
-      # ---------- Backend ----------
-      - name: Set up Node ${{ env.BACKEND_NODE_VERSION }} (backend)
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.BACKEND_NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
+        run: |
+          npm ci --prefix frontend --no-audit --no-fund
+          npm run build --prefix frontend
 
       - name: Install backend production dependencies
         run: npm ci --prefix backend --omit=dev --no-audit --no-fund
 
-      # ---------- Package ----------
       - name: Assemble deployment package
         run: |
           mkdir -p deploy/frontend
           cp package.json deploy/
           cp -r backend deploy/backend
-          cp -r frontend/build deploy/frontend/build
+          rm -rf deploy/backend/test
+          cp -r frontend/dist deploy/frontend/dist
           (cd deploy && zip -qr ../deploy.zip .)
           ls -lh deploy.zip
 
-      # ---------- Smoke test the packaged app ----------
       - name: Boot packaged app against Postgres
         working-directory: deploy
         env:
           NODE_ENV: production
           PORT: "8080"
-          DATABASE_URL: postgres://netsteam:netsteam@localhost:5432/netsteam_ci
+          DATABASE_URL: postgres://netsteam:netsteam@localhost:5432/netsteam_smoke
           DB_SSL: "false"
-          JWT_SECRET: ci-only-secret
-          JWT_EXPIRES_IN: "604800"
+          CSP_UPGRADE_INSECURE: "false"
+          JWT_SECRET: smoke-test-only-secret
         run: |
-          # Same command App Service runs (migrate, seed, start)
+          # Same command App Service runs: migrate, seed, start.
           npm run start:azure > ../server.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://localhost:8080/ > /dev/null && break
@@ -111,17 +108,15 @@ jobs:
           curl -sf http://localhost:8080/ | grep -q '<div id="root">'
           echo "--- GET /api/home (seeded data)"
           curl -sf http://localhost:8080/api/home | grep -q '"videoObj"'
-          echo "--- GET /api/session"
-          curl -sf http://localhost:8080/api/session
-          echo
+          echo "--- GET /profile/1 (client-side route)"
+          curl -sf http://localhost:8080/profile/1 | grep -q '<div id="root">'
           echo "Smoke test passed"
 
       - name: Server log
         if: always()
         run: cat server.log || true
 
-      - name: Upload deployment package
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: netsteam-app
           path: deploy.zip
@@ -129,8 +124,7 @@ jobs:
 
   deploy:
     name: Deploy to Azure
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: package
     runs-on: ubuntu-latest
     # The Azure federated credential trusts exactly this environment.
     environment:
@@ -141,8 +135,7 @@ jobs:
       contents: read
 
     steps:
-      - name: Download deployment package
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: netsteam-app
 

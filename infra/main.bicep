@@ -1,5 +1,5 @@
 // NetSteam on Azure
-//   - App Service plan (Linux) + Web App running Node 22 LTS
+//   - App Service plan (Linux) + Web App running Node 24 LTS
 //   - Azure Database for PostgreSQL Flexible Server (+ "netsteam" database)
 //   - User-assigned managed identity that GitHub Actions logs in as (OIDC),
 //     with rights to deploy to the Web App only.
@@ -115,7 +115,7 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: plan.id
     httpsOnly: true
     siteConfig: {
-      linuxFxVersion: 'NODE|22-lts'
+      linuxFxVersion: 'NODE|24-lts'
       // Runs migrations + seeders (both tracked, so safe on every start), then the server.
       appCommandLine: 'npm run start:azure'
       alwaysOn: true

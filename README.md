@@ -11,7 +11,7 @@ NetSteam combines the ideas of Netflix and Steam: a site for sharing and reviewi
 - **Backend:** Express 5, Sequelize 6, PostgreSQL
 - **Runtime:** Node.js 24+
 
-> The original Heroku deployment (`netsteam.herokuapp.com`) no longer exists. The steps below run the app locally.
+> The original Heroku deployment (`netsteam.herokuapp.com`) no longer exists. The steps below run the app locally. To host it on Azure (GitHub Actions deploys every push to `main`), see [infra/README.md](infra/README.md).
 >
 > For the current list of known warnings, lint results and open issues, see [BASELINE.md](BASELINE.md).
 
