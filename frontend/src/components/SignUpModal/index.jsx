@@ -9,6 +9,7 @@ import {
 } from "../../store/Modals";
 import * as sessionActions from "../../store/session";
 import FormErrors from "../FormErrors";
+import logo from "../../images/logotext.png";
 
 Modal.setAppElement(document.getElementById("root"));
 
@@ -68,79 +69,85 @@ function SignUpModal({ email, setEmail }) {
           isOpen={signUpState}
           onRequestClose={onclick}
           contentLabel="Sign up"
-          className="defaultInner"
+          className="defaultInner authDialog"
           overlayClassName="defaultOuter"
         >
-          <div className="LoginShell">
-            <div className="formTitle">
-              <h2>Sign Up</h2>
+          <div className="LoginShell authSplit">
+            <div className="authArt">
+              <img className="authArtLogo" src={logo} alt="" />
+              <p className="authArtText">Join NetSteam to rate trailers and share your reviews.</p>
             </div>
-            <form className="LoginForm" onSubmit={handleSubmit}>
-              <FormErrors id={`${id}-errors`} errors={errors} />
-              <div className="inputBox">
-                <label htmlFor={`${id}-email`}>Email</label>
-                <input
-                  id={`${id}-email`}
-                  type="email"
-                  autoComplete="email"
-                  aria-describedby={describedBy}
-                  value={email}
-                  className="formInput"
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+            <div className="authMain">
+              <div className="formTitle">
+                <h2>Sign Up</h2>
               </div>
-              <div className="inputBox">
-                <label htmlFor={`${id}-username`}>Username</label>
-                <input
-                  id={`${id}-username`}
-                  type="text"
-                  autoComplete="username"
-                  aria-describedby={describedBy}
-                  value={username}
-                  className="formInput"
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="inputBox">
-                <label htmlFor={`${id}-password`}>Password</label>
-                <input
-                  id={`${id}-password`}
-                  type="password"
-                  autoComplete="new-password"
-                  aria-describedby={describedBy}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="formInput"
-                />
-              </div>
-              <div className="inputBox">
-                <label htmlFor={`${id}-confirm`}>Confirm Password</label>
-                <input
-                  id={`${id}-confirm`}
-                  type="password"
-                  autoComplete="new-password"
-                  aria-describedby={describedBy}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className="formInput"
-                />
-              </div>
-              <button className="modalButton" type="submit">
-                Sign Up
-              </button>
-              <div className="modalFooter">
-                <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
-                  Already have an account? Login
+              <form className="LoginForm" onSubmit={handleSubmit}>
+                <FormErrors id={`${id}-errors`} errors={errors} />
+                <div className="inputBox">
+                  <label htmlFor={`${id}-email`}>Email</label>
+                  <input
+                    id={`${id}-email`}
+                    type="email"
+                    autoComplete="email"
+                    aria-describedby={describedBy}
+                    value={email}
+                    className="formInput"
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="inputBox">
+                  <label htmlFor={`${id}-username`}>Username</label>
+                  <input
+                    id={`${id}-username`}
+                    type="text"
+                    autoComplete="username"
+                    aria-describedby={describedBy}
+                    value={username}
+                    className="formInput"
+                    onChange={(e) => setUsername(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="inputBox">
+                  <label htmlFor={`${id}-password`}>Password</label>
+                  <input
+                    id={`${id}-password`}
+                    type="password"
+                    autoComplete="new-password"
+                    aria-describedby={describedBy}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="formInput"
+                  />
+                </div>
+                <div className="inputBox">
+                  <label htmlFor={`${id}-confirm`}>Confirm Password</label>
+                  <input
+                    id={`${id}-confirm`}
+                    type="password"
+                    autoComplete="new-password"
+                    aria-describedby={describedBy}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    className="formInput"
+                  />
+                </div>
+                <button className="modalButton" type="submit">
+                  Sign Up
                 </button>
-                <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
-                  Login as Demo User
-                </button>
-              </div>
-            </form>
+                <div className="modalFooter">
+                  <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
+                    Already have an account? Login
+                  </button>
+                  <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
+                    Login as Demo User
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </Modal>
       </div>

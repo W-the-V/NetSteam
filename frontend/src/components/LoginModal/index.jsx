@@ -8,6 +8,7 @@ import {
 } from "../../store/Modals";
 import * as sessionActions from "../../store/session";
 import FormErrors from "../FormErrors";
+import logo from "../../images/logotext.png";
 
 Modal.setAppElement(document.getElementById("root"));
 
@@ -60,53 +61,59 @@ const LoginModal = () => {
         isOpen={loginState}
         onRequestClose={onclick}
         contentLabel="Login"
-        className="defaultInner"
+        className="defaultInner authDialog"
         overlayClassName="defaultOuter"
       >
-        <div className="LoginShell">
-          <div className="formTitle">
-            <h2>Login</h2>
+        <div className="LoginShell authSplit">
+          <div className="authArt">
+            <img className="authArtLogo" src={logo} alt="" />
+            <p className="authArtText">Watch the newest trailers, then tell everyone what you think.</p>
           </div>
-          <form className="LoginForm" onSubmit={handleSubmit}>
-            <FormErrors id={`${id}-errors`} errors={errors} />
-            <div className="inputBox">
-              <label htmlFor={`${id}-credential`}>Username or Email</label>
-              <input
-                id={`${id}-credential`}
-                type="text"
-                autoComplete="username"
-                aria-describedby={describedBy}
-                value={credential}
-                onChange={(e) => setCredential(e.target.value)}
-                required
-                className="formInput"
-              />
+          <div className="authMain">
+            <div className="formTitle">
+              <h2>Login</h2>
             </div>
-            <div className="inputBox">
-              <label htmlFor={`${id}-password`}>Password</label>
-              <input
-                id={`${id}-password`}
-                type="password"
-                autoComplete="current-password"
-                aria-describedby={describedBy}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="formInput"
-              />
-            </div>
-            <button className="modalButton" type="submit">
-              Login
-            </button>
-            <div className="modalFooter">
-              <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
-                Don&apos;t have an account yet? Sign Up
+            <form className="LoginForm" onSubmit={handleSubmit}>
+              <FormErrors id={`${id}-errors`} errors={errors} />
+              <div className="inputBox">
+                <label htmlFor={`${id}-credential`}>Username or Email</label>
+                <input
+                  id={`${id}-credential`}
+                  type="text"
+                  autoComplete="username"
+                  aria-describedby={describedBy}
+                  value={credential}
+                  onChange={(e) => setCredential(e.target.value)}
+                  required
+                  className="formInput"
+                />
+              </div>
+              <div className="inputBox">
+                <label htmlFor={`${id}-password`}>Password</label>
+                <input
+                  id={`${id}-password`}
+                  type="password"
+                  autoComplete="current-password"
+                  aria-describedby={describedBy}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="formInput"
+                />
+              </div>
+              <button className="modalButton" type="submit">
+                Login
               </button>
-              <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
-                Login as Demo User
-              </button>
-            </div>
-          </form>
+              <div className="modalFooter">
+                <button type="button" className="modalFooterText plainButton" onClick={changeForm}>
+                  Don&apos;t have an account yet? Sign Up
+                </button>
+                <button type="button" className="modalFooterText plainButton" onClick={demoLogin}>
+                  Login as Demo User
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       </Modal>
     </>

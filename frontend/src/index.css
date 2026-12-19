@@ -271,3 +271,107 @@ main:focus {
     font-size: 18px;
   }
 }
+
+/* ---- Login and sign-up dialogs: split panel ---- */
+/* Brand art on the left, the form on the right. Under 760px the art panel
+   is dropped so the form keeps the full width. */
+.defaultInner.authDialog {
+  max-width: 760px;
+  overflow: hidden;
+  box-shadow: rgba(0, 0, 0, 0.45) 0 16px 40px;
+}
+.authSplit {
+  display: flex;
+  align-items: stretch;
+}
+.authArt {
+  flex: 0 0 320px;
+  box-sizing: border-box;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  background:
+    linear-gradient(180deg, rgba(23, 26, 33, 0.1), rgba(23, 26, 33, 0.95)),
+    url("./images/background-img4.jpg") 40% center / auto 140% no-repeat;
+}
+.authArtLogo {
+  width: 180px;
+  height: auto;
+}
+.authArtText {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #c7d5e0;
+}
+.authMain {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.authSplit .formTitle {
+  background: none;
+  min-height: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.authSplit .formTitle h2 {
+  margin: 0 0 12px;
+  font-size: 28px;
+  font-weight: 600;
+}
+.authSplit .LoginForm {
+  padding: 0;
+  align-items: stretch;
+}
+.authSplit .inputBox {
+  padding: 0;
+  margin: 8px 0;
+  font-size: 14px;
+  color: #c7d5e0;
+}
+.authSplit .formInput {
+  height: 44px;
+  margin-top: 6px;
+  padding: 0 12px;
+  background-color: #0e141b;
+  border-radius: 4px;
+}
+.authSplit .formInput:focus {
+  box-shadow: inset 0 -2px 0 #66c0f4;
+}
+.authSplit .modalButton {
+  height: 46px;
+  padding: 0;
+  margin-top: 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.authSplit .modalFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.authSplit .modalFooterText {
+  text-decoration: none;
+}
+.authSplit .modalFooterText:hover {
+  text-decoration: underline;
+}
+@media (max-width: 760px) {
+  .authArt {
+    display: none;
+  }
+  .authMain {
+    padding: 24px 20px;
+  }
+}
