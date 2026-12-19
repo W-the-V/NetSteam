@@ -2,7 +2,6 @@
   display: flex;
   flex-direction: row;
   width: 100%;
-  min-width: 760px;
   justify-content: space-between;
   position: fixed;
   height: 80px;
@@ -24,7 +23,6 @@
   color: rgb(34, 34, 34);
   text-decoration: none;
   border-radius: 30px;
-  outline: none;
   width: 200px;
   height: 60px;
   padding: 0;
@@ -58,7 +56,6 @@
   background-color: #171a21;
   color: #66c0f4;
   border: none;
-  outline: none;
   cursor: pointer;
   border-radius: 4px;
 }
@@ -107,7 +104,6 @@
   height: 100%;
   margin-left: 10px;
   background-color: #171a21;
-  outline: none;
   border: none;
   color: white;
   font-size: 18px;
@@ -160,18 +156,57 @@
   transform: rotate(180deg);
 }
 
-.dropDownOuterMostShell {
-  z-index: 60;
-  width: 100%;
-  min-width: 800px;
-  position: fixed;
-  top: 0px;
-  height: 200px;
+.menuAnchor {
+  position: relative;
   display: flex;
-  justify-content: flex-end;
-  pointer-events: none;
-  /* background-color: red; */
+  align-items: center;
 }
 .navButton:hover {
   color: white;
+}
+
+/* ---- A15: narrow screens (down to 320px, or 400% zoom at 1280px) ---- */
+@media (max-width: 640px) {
+  .homeLink {
+    margin-left: 8px;
+    width: 120px;
+  }
+  .homeButton {
+    width: 120px;
+  }
+  .logoText {
+    width: 120px;
+    height: auto;
+  }
+  .rightNavShell {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+  .searchBtnShell,
+  .userNameShell {
+    margin-right: 6px;
+  }
+  .navButton {
+    width: auto;
+    padding: 0 6px;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  /* The open search box covers the logo instead of pushing the menus off. */
+  .searchBtnShell.active {
+    position: absolute;
+    left: 8px;
+    right: 150px;
+    width: auto;
+    background-color: #171a21;
+    z-index: 1;
+  }
+  .searchInputBox {
+    min-width: 0;
+    font-size: 16px;
+  }
 }

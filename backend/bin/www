@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 
-const { port } = require('../config');
+const { port, jwtConfig } = require('../config');
+
+if (!jwtConfig.secret) {
+  console.error('JWT_SECRET is not set. Add it to backend/.env (see README.md).');
+  process.exit(1);
+}
 
 const app = require('../app');
 const db = require('../db/models');
@@ -15,7 +20,7 @@ db.sequelize
     app.listen(port, () => console.log(`Listening on port ${port}...`));
   })
   .catch((err) => {
-    console.log('Database connection failure.');
+    console.error('Database connection failure.');
     console.error(err);
     process.exit(1);
   });

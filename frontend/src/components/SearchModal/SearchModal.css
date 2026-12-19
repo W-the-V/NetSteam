@@ -70,3 +70,56 @@
   font-size: 18px;
   margin-left: 20px;
 }
+
+/* Results are a list of thumbnail buttons, laid out inline as before. */
+ul.resultsShell {
+  list-style: none;
+  margin: 0;
+}
+.resultsShell li {
+  display: inline;
+}
+p.resultsText {
+  margin: 0;
+}
+
+/* ---- A15: narrow screens ---- */
+.searchInner {
+  /* 100vw includes the scrollbar; the overlay is fixed, so 100% is the viewport. */
+  width: 100%;
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .searchTopShell {
+    font-size: 20px;
+    margin-top: 16px;
+    width: 95%;
+    gap: 8px;
+  }
+  .resultsText {
+    margin-left: 0;
+    flex: 1;
+    min-height: 50px;
+    height: auto;
+    padding: 4px 8px;
+    text-align: center;
+  }
+  .searchCloseIco {
+    margin-left: 0;
+  }
+  .resultsShell {
+    width: 100%;
+    padding-left: 0;
+    text-align: center;
+    box-sizing: border-box;
+    padding-bottom: 80px;
+  }
+  .resultsShell .slide {
+    width: calc(50% - 16px);
+  }
+}
+@media (max-width: 420px) {
+  .resultsShell .slide {
+    width: calc(100% - 16px);
+  }
+}

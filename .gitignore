@@ -115,8 +115,10 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# Build output / deployment package
-frontend/build/
+# macOS Finder metadata
+.DS_Store
+
+# Azure deployment package and local secrets (infra/setup.ps1)
 deploy/
 deploy.zip
 infra/.secrets.local.json

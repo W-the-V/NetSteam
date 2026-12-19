@@ -1,12 +1,12 @@
 .homeOuterShell {
   background-color: #1b2838;
   /* height: 100vw; */
-  width: 100vw;
+  /* 100%, not 100vw, which includes the scrollbar. */
+  width: 100%;
   position: absolute;
   left: 0;
   top: 80px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 1250px;
 }

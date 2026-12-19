@@ -1,6 +1,7 @@
 {
-    "name": "",
-    "short_name": "",
+    "name": "NetSteam",
+    "short_name": "NetSteam",
+    "description": "Video game trailers, information, discussion, and more.",
     "icons": [
         {
             "src": "/android-chrome-72x72.png",
@@ -8,7 +9,7 @@
             "type": "image/png"
         }
     ],
-    "theme_color": "#ffffff",
-    "background_color": "#ffffff",
+    "theme_color": "#171a21",
+    "background_color": "#1b2838",
     "display": "standalone"
 }

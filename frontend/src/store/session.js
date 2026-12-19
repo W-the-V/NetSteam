@@ -2,7 +2,6 @@ import { fetch } from "./csrf.js";
 
 const SET_USER = "session/setUser";
 const REMOVE_USER = "session/removeUser";
-// const EDIT_USER = "session/editUser";
 
 const setUser = (user) => ({
   type: SET_USER,
@@ -13,11 +12,6 @@ const removeUser = () => ({
   type: REMOVE_USER,
 });
 
-// const editUser = (user) => ({
-//   type: EDIT_USER,
-//   payload: user,
-// });
-
 export const login = ({ credential, password }) => async (dispatch) => {
   const res = await fetch("/api/session", {
     method: "POST",
@@ -27,10 +21,12 @@ export const login = ({ credential, password }) => async (dispatch) => {
   return res;
 };
 
-export const edit = (id, info, username) => async (dispatch) => {
+// Changes the logged-in user's username and profile picture.
+// Resolves to { errors } when the server rejects the change.
+export const edit = (info) => async (dispatch) => {
   const res = await fetch("/api/session/edit", {
     method: "POST",
-    body: JSON.stringify({ id, info, username }),
+    body: JSON.stringify({ info }),
   });
   if (res.data.errors) {
     return res.data;
@@ -41,7 +37,7 @@ export const edit = (id, info, username) => async (dispatch) => {
 
 export const restoreUser = () => async (dispatch) => {
   const res = await fetch("/api/session");
-  dispatch(setUser(res.data.user));
+  dispatch(setUser(res.data.user ?? null));
   return res;
 };
 
@@ -60,25 +56,24 @@ export const signup = (user) => async (dispatch) => {
   return response;
 };
 
+// Logs out locally even if the request fails, so the UI never shows a
+// logged-in state the user asked to leave.
 export const logout = () => async (dispatch) => {
-  const response = await fetch("/api/session", {
-    method: "DELETE",
-  });
-  dispatch(removeUser());
-  return response;
+  try {
+    return await fetch("/api/session", { method: "DELETE" });
+  } finally {
+    dispatch(removeUser());
+  }
 };
 
 const initialState = { user: null };
 
 function reducer(state = initialState, action) {
-  let newState;
   switch (action.type) {
     case SET_USER:
-      newState = Object.assign({}, state, { user: action.payload });
-      return newState;
+      return { ...state, user: action.payload };
     case REMOVE_USER:
-      newState = Object.assign({}, state, { user: null });
-      return newState;
+      return { ...state, user: null };
     default:
       return state;
   }
