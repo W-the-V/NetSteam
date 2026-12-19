@@ -1,26 +1,27 @@
-.dropDownOuterShell {
-  /* z-index: 50;
-  position: fixed;
-  left: 87.5%;
-  top: 6.2%; */
-  margin-right: 130px;
+/* Header menus (account and About). Each is positioned under its button by
+   .menuAnchor (Navigation.css), so it lines up at any width (A15). */
+.dropDownOuterShell,
+.abtDropDownOuterShell {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  overflow: hidden;
-  pointer-events: auto;
-  height: 100%;
+  /* The 40px nav row sits inside the 80px bar; start under the bar. */
+  padding-top: 12px;
+  z-index: 4;
 }
-.upCaret {
-  margin-top: 70%;
-  margin-bottom: 4px;
+.upCaret,
+.abtUpCaret {
   font-size: 40px;
   height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  margin-bottom: -4px;
+  color: #171a21;
 }
-.dropDownShell {
+.dropDownShell,
+.abtDropDownShell {
   background-color: #171a21;
   color: white;
   width: 90px;
@@ -31,9 +32,27 @@
   justify-content: center;
   padding-top: 5px;
   padding-bottom: 5px;
+  box-shadow: rgba(0, 0, 0, 0.5) 0 2px 6px;
 }
 .dropDownBtn {
   cursor: pointer;
   margin-top: 5px;
   margin-bottom: 5px;
+}
+.dropDownBtn:hover {
+  text-decoration: underline;
+}
+
+/* A15: the About button is at the screen edge on narrow screens; open its
+   menu leftward so it stays on screen. */
+@media (max-width: 640px) {
+  .abtDropDownOuterShell {
+    left: auto;
+    right: 0;
+    transform: none;
+    align-items: flex-end;
+  }
+  .abtUpCaret {
+    margin-right: 30px;
+  }
 }

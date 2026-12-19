@@ -1,41 +1,54 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "NetSteam API server (Express + Sequelize + PostgreSQL)",
+  "main": "bin/www",
   "scripts": {
+    "start": "node ./bin/www",
+    "dev": "node --watch ./bin/www",
     "sequelize": "sequelize",
-    "sequelize-cli": "sequelize-cli",
-    "start": "per-env",
-    "start:development": "nodemon -r dotenv/config ./bin/www",
-    "start:production": "node ./bin/www"
+    "db:migrate": "sequelize db:migrate",
+    "db:seed": "sequelize db:seed:all",
+    "db:reset": "sequelize db:seed:undo:all && sequelize db:migrate:undo:all && sequelize db:migrate && sequelize db:seed:all",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "aws-sdk": "^2.876.0",
-    "bcryptjs": "^2.4.3",
-    "body-parser": "^1.19.0",
-    "cookie-parser": "^1.4.5",
-    "cors": "^2.8.5",
-    "csurf": "^1.11.0",
-    "dotenv": "^8.2.0",
-    "express": "^4.17.1",
-    "express-async-handler": "^1.1.4",
-    "express-validator": "^6.6.1",
-    "faker": "^5.1.0",
-    "helmet": "^4.1.1",
-    "jsonwebtoken": "^8.5.1",
-    "morgan": "^1.10.0",
-    "multer": "^1.4.2",
-    "per-env": "^1.0.2",
-    "pg": "^8.4.2",
-    "sequelize": "^5.22.3",
-    "sequelize-cli": "^5.5.1"
+    "@faker-js/faker": "^10.6.0",
+    "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "csrf": "^3.1.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-validator": "^7.3.2",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.12.1",
+    "pg": "^8.23.1",
+    "sequelize": "^6.37.8",
+    "sequelize-cli": "^6.6.5"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "js-beautify": "^2.0.3",
+    "glob": "^15.0.3",
+    "editorconfig": "^4.0.3"
   },
   "devDependencies": {
-    "dotenv-cli": "^4.0.0",
-    "nodemon": "^2.0.6"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
   }
 }

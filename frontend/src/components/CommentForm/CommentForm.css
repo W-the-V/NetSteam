@@ -18,7 +18,8 @@
 }
 .addUp.active {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .addDown.active {
   background-color: #e06463;
@@ -53,26 +54,80 @@
   height: 110px;
   resize: none;
   font-size: 20px;
-  outline: none;
   background-color: #2a475e;
   color: white;
   border: none;
   border-radius: 4px;
 }
-.commentSubmit {
+.commentActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
   margin-top: 10px;
+}
+/* Sized to the label so "Cancel" and "Update" fit. */
+.commentSubmit {
   height: 40px;
-  width: 80px;
+  min-width: 80px;
+  padding: 0 14px;
+  white-space: nowrap;
+  line-height: 1;
   font-size: 30px;
   background-color: #2a475e;
   color: #66c0f4;
   border: none;
-  outline: none;
   cursor: pointer;
   border-radius: 4px;
-  margin-right: 20px;
 }
 .commentSubmit:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
+}
+
+/* The thumbs are buttons now (A9). */
+button.addUp,
+button.addDown {
+  border: none;
+  padding: 0;
+}
+/* The chosen option gets an outline too, so it's not shown by color alone. */
+.addUp.active,
+.addDown.active {
+  box-shadow: 0 0 0 3px white;
+}
+.addUp:not(.active),
+.addDown:not(.active) {
+  opacity: 0.7;
+}
+.choiceText {
+  margin-left: 24px;
+  font-size: 16px;
+}
+
+/* ---- A15: narrow screens ---- */
+@media (max-width: 640px) {
+  .recommendShell {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px;
+    padding: 8px;
+    justify-content: center;
+  }
+  .recommendShell .ratingText {
+    width: 100%;
+    margin-left: 0;
+    text-align: center;
+  }
+  .addUp,
+  .addDown {
+    margin-left: 0;
+  }
+  .choiceText {
+    margin-left: 8px;
+  }
+  .commentTextEntry {
+    font-size: 16px;
+  }
 }

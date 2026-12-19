@@ -15,6 +15,17 @@ module.exports = {
     dialect: 'postgres',
     seederStorage: 'sequelize'
   },
+  // Used by the automated tests (NODE_ENV=test). Same server and login as
+  // development, but a separate database that the tests wipe and re-create.
+  test: {
+    username,
+    password,
+    database: process.env.DB_TEST_DATABASE || 'netsteam_test',
+    host,
+    dialect: 'postgres',
+    seederStorage: 'sequelize',
+    logging: false
+  },
   production: {
     use_env_variable: 'DATABASE_URL',
     dialect: 'postgres',

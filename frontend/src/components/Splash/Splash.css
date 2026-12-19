@@ -37,7 +37,6 @@
   height: 89.9%;
   width: 450px;
   font-size: 24px;
-  outline: none;
   border: none;
 }
 .splashButton {
@@ -47,7 +46,6 @@
   background-color: #2a475e;
   color: #66c0f4;
   border: none;
-  outline: none;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -57,7 +55,8 @@
 }
 .splashButton:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .splashInputInner {
   width: 100%;
@@ -66,4 +65,32 @@
   justify-content: center;
   height: 55px;
   background-color: white;
+}
+
+/* ---- A15: narrow screens ---- */
+@media (max-width: 760px) {
+  .splashTitleShell {
+    font-size: 2rem;
+    width: 90%;
+    height: auto;
+    margin-top: 0;
+  }
+  .splashInputShell {
+    width: 90%;
+    height: auto;
+    margin-top: 32px;
+  }
+  .splashInput {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    font-size: 18px;
+    padding: 0 8px;
+  }
+  .splashButton {
+    width: auto;
+    padding: 0 12px;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
 }

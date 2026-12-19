@@ -210,14 +210,14 @@
   background-color: #2a475e;
   color: #66c0f4;
   border: none;
-  outline: none;
   cursor: pointer;
   border-radius: 4px;
 }
 
 .commentBtn:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .commentBtnS {
   height: 30px;
@@ -226,14 +226,14 @@
   background-color: #2a475e;
   color: #66c0f4;
   border: none;
-  outline: none;
   cursor: pointer;
   border-radius: 4px;
   margin-right: 20px;
 }
 .commentBtnS:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .commentBtnShell {
   display: flex;
@@ -257,4 +257,78 @@
 }
 .focusCloseIco:hover {
   color: white;
+}
+
+/* Reviews are a list (A10); keep the old centered column. */
+ul.reviewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* The item holding an edit form spans the column like the form did. */
+.reviewList > li:not(.commentOuterShell) {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+#reviews-heading {
+  font-size: 18px;
+}
+/* A12: the review count on the #2a475e strip needs a lighter grey (6.6:1). */
+.bottomText > .totalReviewText {
+  color: #c7d5e0;
+}
+
+/* ---- A15: narrow screens ---- */
+@media (max-width: 900px) {
+  .focusInner {
+    width: calc(100% - 16px);
+    margin-top: 88px;
+    height: calc(100vh - 96px);
+  }
+  /* The details column was a fixed 900px tall beside the player. */
+  #focusModalAboutShell {
+    height: auto;
+  }
+  #focusModalAboutText {
+    height: auto;
+  }
+}
+@media (max-width: 640px) {
+  .bottomLeftTitle {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* Review cards stack the author above the review and grow to fit it. */
+  .commentOuterShell {
+    height: auto;
+  }
+  .commentInnerShell {
+    flex-direction: column;
+  }
+  .commentInnerLeft,
+  .commentInnerRight {
+    width: 100%;
+  }
+  .commentInnerRight {
+    padding: 0 10px;
+    box-sizing: border-box;
+  }
+  .commentInnerRightTitle {
+    height: auto;
+  }
+  .commentLowerRightShell,
+  .commentText {
+    height: auto;
+  }
+  .ratingText {
+    font-size: 20px;
+  }
+  .commentDate {
+    margin-left: 0;
+  }
 }

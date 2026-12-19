@@ -1,50 +1,60 @@
 .carouselOuterShell {
-  width: 100vw;
+  /* 100%, not 100vw: 100vw includes the scrollbar and scrolls sideways. */
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-top: 25px;
-  min-width: 1250px;
-  height: 300px;
+  /* Lets the row work out the thumbnail size (cqw = 1% of the carousel
+     width). --arrow-space is both arrow buttons plus their margins. */
+  container-type: inline-size;
+  --arrow-space: 150px;
+  --thumb-w: calc((100cqw - var(--arrow-space) - var(--slide-pad, 45px)) / var(--per-page, 5) - 16px);
+  --thumb-h: calc(var(--thumb-w) * 9 / 16);
   background-color: rgba(23, 26, 33, 0.4);
 }
 .carouselInnerShell {
-  height: 300px;
+  /* 31px above the thumbnails, 51px below for the hover zoom (as before). */
+  height: calc(var(--thumb-h) + 82px);
   display: flex;
   width: 100%;
   align-items: center;
   overflow: hidden;
-  min-width: 1000px;
 }
 .carouselSlider {
-  min-width: 1000px;
   height: 600px;
   width: 100%;
-  margin-top: 100px;
+  /* Pinned to the top so the thumbnails sit 31px down at any row height
+     (where they sat when the row was a fixed 300px). */
+  align-self: flex-start;
+  margin-top: -119px;
   white-space: nowrap;
-  min-width: 1000px;
 }
 .carouselTitleShell {
   width: 98%;
   font-size: 24px;
   margin-top: 10px;
-  min-width: 1000px;
 }
 .carousel__inner-slide {
   top: 130px;
   width: 100%;
-  padding-left: 45px;
+  padding-left: var(--slide-pad, 45px);
 }
 .slide {
+  /* YouTube thumbnails are 4:3 with black bars above and below a 16:9
+     picture. A 16:9 box with object-fit: cover crops just the bars, so the
+     whole picture shows at every width. */
+  object-fit: cover;
   width: 18%;
-  height: 180px;
+  height: auto;
+  aspect-ratio: 16 / 9;
   margin: 8px;
   margin-top: 20px;
   cursor: pointer;
   border-radius: 6px;
-  transition: 0.2s ease-in-out;
-  transition-delay: 0.2s;
-  transition-duration: 0.2s;
+  /* Only the hover zoom animates. Animating every property also delayed
+     width/height, so thumbnails lagged behind window resizes. */
+  transition: transform 0.2s ease-in-out 0.2s;
 }
 .carouselSlide {
   width: 100vw;
@@ -59,7 +69,6 @@
   background-color: #2a475e;
   color: #66c0f4;
   border: none;
-  outline: none;
   border-radius: 4px;
   display: flex;
   flex-direction: column;
@@ -69,11 +78,69 @@
 }
 .carouselButton:hover {
   background-color: #66c0f4;
-  color: white;
+  /* A12: white on #66c0f4 is 2.0:1; this is 8.7:1. */
+  color: #171a21;
 }
 .cbLeft {
   margin-left: 10px;
 }
 .cbRight {
   margin-right: 20px;
+}
+
+/* Thumbnails are buttons (A1). The button takes the old .slide box; the
+   image fills it. */
+button.thumbButton {
+  padding: 0;
+  border: none;
+  background: none;
+  vertical-align: top;
+  overflow: hidden;
+}
+.thumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.slide:focus-visible {
+  transform: scale3d(1.3, 1.3, 1.3);
+}
+
+/* A15: thumbnails share the page width (--per-page is set by the carousel:
+   5 on desktop, down to 1). At 5 per page this is the original 18%. */
+/* Thumbnails and arrows both take their size from --thumb-w/--thumb-h on
+   .carouselOuterShell, so their heights are always equal. */
+.carouselSlide .slide {
+  width: var(--thumb-w);
+  height: var(--thumb-h);
+}
+/* The arrows are as tall as the thumbnails and line up with their top. */
+.carouselInnerShell .carouselButton {
+  height: var(--thumb-h);
+  align-self: flex-start;
+  margin-top: 31px;
+}
+@media (max-width: 600px) {
+  .carouselOuterShell {
+    --slide-pad: 8px;
+  }
+  .carouselOuterShell {
+    --arrow-space: 80px;
+  }
+  .carouselButton {
+    width: 36px;
+    font-size: 40px;
+    flex-shrink: 0;
+  }
+  .cbLeft {
+    margin-left: 4px;
+  }
+  .cbRight {
+    margin-right: 4px;
+  }
+  .carouselSlide .slide:hover,
+  .carouselSlide .slide:focus-visible {
+    transform: scale3d(1.05, 1.05, 1.05);
+  }
 }
