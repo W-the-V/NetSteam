@@ -120,6 +120,11 @@ resource allowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@202
     startIpAddress: '0.0.0.0'
     endIpAddress: '0.0.0.0'
   }
+  // The server accepts one change at a time ("ServerIsBusy" on re-runs), so
+  // don't update the firewall rule and the database in parallel.
+  dependsOn: [
+    database
+  ]
 }
 
 var databaseUrl = 'postgres://${uriComponent(postgresAdminLogin)}:${uriComponent(postgresAdminPassword)}@${postgres.properties.fullyQualifiedDomainName}:5432/${databaseName}'
