@@ -10,10 +10,10 @@ test.describe("@smoke", () => {
     await page.goto("/");
     await expect(page).toHaveTitle("Video game trailers – NetSteam");
     await expect(
-      page.getByRole("heading", { name: "Video game trailers, information, discussion, and more." })
+      page.getByRole("heading", { name: "Your next favorite game starts with a trailer." })
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Login", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Demo", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try the demo account" })).toBeVisible();
     expect(errors, "console errors / CSP violations").toEqual([]);
   });
 

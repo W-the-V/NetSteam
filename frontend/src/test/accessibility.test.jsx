@@ -52,7 +52,7 @@ describe("axe: no accessibility violations", () => {
     const user = userEvent.setup();
     server.use(http.get("/api/session", () => HttpResponse.json({ user: null })));
     renderWithProviders(<App />);
-    await user.click(await screen.findByRole("button", { name: "Login" }));
+    await user.click(await screen.findByRole("button", { name: "Log in" }));
     await screen.findByRole("dialog", { name: "Login" });
     expect(await axeViolations()).toEqual([]);
 

@@ -6,9 +6,9 @@ test.describe("accounts", () => {
     const account = newAccount("signup");
     await page.goto("/");
 
-    // "Get Started" carries the email into the sign-up dialog.
+    // "Get started" carries the email into the sign-up dialog.
     await page.getByRole("textbox", { name: "Email address" }).fill(account.email);
-    await page.getByRole("button", { name: "Get Started" }).click();
+    await page.getByRole("button", { name: "Get started" }).click();
     const signUp = page.getByRole("dialog", { name: "Sign up" });
     await expect(signUp.getByLabel("Email")).toHaveValue(account.email);
     await signUp.getByLabel("Username").fill(account.username);
@@ -19,7 +19,7 @@ test.describe("accounts", () => {
     await expect(page).toHaveURL(/\/home$/);
     await logOut(page);
 
-    await page.getByRole("button", { name: "Login", exact: true }).click();
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     const login = page.getByRole("dialog", { name: "Login" });
     await login.getByLabel("Username or Email").fill(account.username);
     await login.getByLabel("Password").fill(account.password);
@@ -29,7 +29,7 @@ test.describe("accounts", () => {
 
   test("session survives a page reload", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Demo", exact: true }).click();
+    await page.getByRole("button", { name: "Try the demo account" }).click();
     await expect(page).toHaveURL(/\/home$/);
     await page.reload();
     await expect(page).toHaveURL(/\/home$/);
@@ -38,7 +38,7 @@ test.describe("accounts", () => {
 
   test("wrong password shows an error and stays logged out", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Login", exact: true }).click();
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     const login = page.getByRole("dialog", { name: "Login" });
     await login.getByLabel("Username or Email").fill("demo@demo.com");
     await login.getByLabel("Password").fill("not-the-password");
@@ -50,7 +50,7 @@ test.describe("accounts", () => {
   test("sign-up form rejects mismatched passwords", async ({ page }) => {
     const account = newAccount("mismatch");
     await page.goto("/");
-    await page.getByRole("button", { name: "Get Started" }).click();
+    await page.getByRole("button", { name: "Get started" }).click();
     const signUp = page.getByRole("dialog", { name: "Sign up" });
     await signUp.getByLabel("Email").fill(account.email);
     await signUp.getByLabel("Username").fill(account.username);
@@ -64,7 +64,7 @@ test.describe("accounts", () => {
   test("duplicate username is rejected by the server", async ({ page }) => {
     const account = newAccount("dupe");
     await page.goto("/");
-    await page.getByRole("button", { name: "Get Started" }).click();
+    await page.getByRole("button", { name: "Get started" }).click();
     const signUp = page.getByRole("dialog", { name: "Sign up" });
     await signUp.getByLabel("Email").fill(account.email);
     await signUp.getByLabel("Username").fill("demoUser");

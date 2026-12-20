@@ -30,10 +30,10 @@ export async function signUpViaApi(page, account = newAccount()) {
   return account;
 }
 
-// Logs in as the seeded demo user with the header's Demo button.
+// Logs in as the seeded demo user from the splash page.
 export async function demoLogin(page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  await page.getByRole("button", { name: "Try the demo account" }).click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
@@ -41,7 +41,7 @@ export async function demoLogin(page) {
 export async function logOut(page) {
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("button", { name: "Log Out" }).click();
-  await expect(page.getByRole("button", { name: "Login", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
 }
 
 // Opens a video's detail dialog by searching for its exact title.

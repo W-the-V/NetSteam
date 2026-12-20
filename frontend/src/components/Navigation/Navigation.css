@@ -12,6 +12,14 @@
   box-shadow: rgba(0, 0, 0, 0.5) 0px 2px 4px;
   z-index: 3;
 }
+/* Splash page: no bar, just the logo over the art. */
+.navBar.navOverArt {
+  background-color: transparent;
+  box-shadow: none;
+}
+.navOverArt .homeButton {
+  background: transparent;
+}
 .homeButton {
   position: relative;
   overflow: hidden;

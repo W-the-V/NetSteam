@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import Navigation from ".";
 import { renderWithProviders, baseState } from "../../test/render";
 import { demoUser, videoObj, genres, pictures } from "../../test/fixtures";
-import { server, http, HttpResponse } from "../../test/server";
 
 function NavigationWithSearch({ initialTerm = "" }) {
   const [searchTerm, setSearchTerm] = React.useState(initialTerm);
@@ -29,25 +28,12 @@ const loggedInState = () =>
   });
 
 describe("Navigation", () => {
-  it("shows Login and Demo when logged out", () => {
+  it("shows only the logo, over the splash art, when logged out", () => {
     renderWithProviders(<NavigationWithSearch />, { preloadedState: baseState() });
-    expect(screen.getByRole("button", { name: "Login" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Demo" })).toBeInTheDocument();
+    // Login and the demo live on the splash page itself (Splash.test.jsx).
+    expect(screen.queryByRole("button", { name: /login|demo/i })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/search/i)).not.toBeInTheDocument();
-  });
-
-  it("opens the login modal", async () => {
-    const user = userEvent.setup();
-    const { store } = renderWithProviders(<NavigationWithSearch />, { preloadedState: baseState() });
-    await user.click(screen.getByRole("button", { name: "Login" }));
-    expect(store.getState().modal.login).toBe(true);
-  });
-
-  it("logs in as the demo user", async () => {
-    const user = userEvent.setup();
-    const { store } = renderWithProviders(<NavigationWithSearch />, { preloadedState: baseState() });
-    await user.click(screen.getByRole("button", { name: "Demo" }));
-    await waitFor(() => expect(store.getState().session.user).toEqual(demoUser));
+    expect(screen.getByRole("navigation", { name: "Main" })).toHaveClass("navOverArt");
   });
 
   it("shows the search box and avatar when logged in", () => {
@@ -96,7 +82,7 @@ describe("Navigation", () => {
     await waitFor(() => expect(store.getState().session.user).toBeNull());
     // Logging out unmounts the avatar and its menu without errors.
     expect(document.querySelector(".dropDownOuterShell")).toBeNull();
-    expect(screen.getByRole("button", { name: "Login" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Account menu" })).not.toBeInTheDocument();
   });
 
   it("widens the search box while searching and clears it when closed", async () => {
@@ -108,14 +94,6 @@ describe("Navigation", () => {
     await user.click(document.querySelector(".searchIcoShell"));
     expect(box).not.toHaveClass("active");
     expect(screen.getByPlaceholderText("Type to search by title or genre")).toHaveValue("");
-  });
-
-  it("opens the login modal when the demo login fails (B10)", async () => {
-    server.use(http.post("/api/session", () => HttpResponse.json({ errors: ["Too many"] }, { status: 429 })));
-    const user = userEvent.setup();
-    const { store } = renderWithProviders(<NavigationWithSearch />, { preloadedState: baseState() });
-    await user.click(screen.getByRole("button", { name: "Demo" }));
-    await waitFor(() => expect(store.getState().modal.login).toBe(true));
   });
 
   it("is a single home link, not a button inside a link (B17)", () => {

@@ -8,15 +8,7 @@ import src from "../../images/logotext.png";
 import DropDown from "../DropDown";
 import DeveloperButton from "../DeveloperButton";
 import { ACCOUNT_MENU_ID, ABOUT_MENU_ID } from "../DropDown/menuHandlers";
-import {
-  activateLogin,
-  deactivateLogin,
-  deactivateSignUp,
-  deactivateProfile,
-  deactivateFocus,
-} from "../../store/Modals";
-
-import * as sessionActions from "../../store/session";
+import { deactivateProfile, deactivateFocus } from "../../store/Modals";
 import Icon from "../Icon";
 
 // Which header menu is open: the profile menu, the About menu, or neither.
@@ -117,20 +109,6 @@ function Navigation({ searchTerm, setSearchTerm, searchState, setSearchState }) 
     }
   };
 
-  const login = () => {
-    dispatch(deactivateSignUp());
-    dispatch(activateLogin());
-  };
-  const demoLogin = async () => {
-    try {
-      await dispatch(sessionActions.login({ credential: "demo@demo.com", password: "password" }));
-      dispatch(deactivateSignUp());
-      dispatch(deactivateLogin());
-    } catch {
-      // Let the user retry from the login modal, which shows server errors.
-      login();
-    }
-  };
   const homeClick = () => {
     closeSearch();
     dispatch(deactivateProfile());
@@ -146,7 +124,9 @@ function Navigation({ searchTerm, setSearchTerm, searchState, setSearchState }) 
         <a className="skipLink" href="#main">
           Skip to content
         </a>
-        <nav className="navBar" aria-label="Main">
+        {/* Logged out, the only page is the splash page: the bar sits over its
+            art, and login and the demo live in the page itself. */}
+        <nav className={sessionUser ? "navBar" : "navBar navOverArt"} aria-label="Main">
           <NavLink end to="/" className="homeLink" onClick={homeClick} aria-label="NetSteam home">
             <span className="homeButton">
               <img className="logoText" src={src} alt=""></img>
@@ -228,16 +208,6 @@ function Navigation({ searchTerm, setSearchTerm, searchState, setSearchState }) 
                   onEscape={() => closeMenuAndFocus(MENU_ABOUT)}
                 />
               </div>
-            </div>
-          )}
-          {!sessionUser && (
-            <div className="rightNavShell">
-              <button type="button" className="navButton" onClick={login}>
-                Login
-              </button>
-              <button type="button" className="navButton" onClick={demoLogin}>
-                Demo
-              </button>
             </div>
           )}
         </nav>
